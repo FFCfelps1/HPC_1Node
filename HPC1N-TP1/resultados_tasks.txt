@@ -1,0 +1,109 @@
+# kyle51 Mon Nov 30 11:17:07 AM CET 2026
+k3-i nt=1 rep=1 : 2.812211
+k3-i nt=1 rep=2 : 2.704436
+k5 LPT=1 nt=1 rep=1 : 2.859343
+k5 LPT=1 nt=1 rep=2 : 2.700433
+k5 LPT=4 nt=1 rep=1 : 2.767668
+k5 LPT=4 nt=1 rep=2 : 2.715854
+k5 LPT=16 nt=1 rep=1 : 2.802076
+k5 LPT=16 nt=1 rep=2 : 2.854159
+k5 LPT=64 nt=1 rep=1 : 2.691203
+k5 LPT=64 nt=1 rep=2 : 2.710627
+k5 LPT=256 nt=1 rep=1 : 2.863815
+k5 LPT=256 nt=1 rep=2 : 2.722204
+k3-i nt=2 rep=1 : 5.452357
+k3-i nt=2 rep=2 : 5.039562
+k5 LPT=1 nt=2 rep=1 : 5.229347
+k5 LPT=1 nt=2 rep=2 : 5.682414
+k5 LPT=4 nt=2 rep=1 : 5.836114
+k5 LPT=4 nt=2 rep=2 : 5.757949
+k5 LPT=16 nt=2 rep=1 : 5.577244
+k5 LPT=16 nt=2 rep=2 : 5.518475
+k5 LPT=64 nt=2 rep=1 : 5.782453
+k5 LPT=64 nt=2 rep=2 : 5.761163
+k5 LPT=256 nt=2 rep=1 : 5.629297
+k5 LPT=256 nt=2 rep=2 : 5.791490
+k3-i nt=4 rep=1 : 9.659110
+k3-i nt=4 rep=2 : 9.375747
+k5 LPT=1 nt=4 rep=1 : 9.523640
+k5 LPT=1 nt=4 rep=2 : 9.780387
+k5 LPT=4 nt=4 rep=1 : 9.564238
+k5 LPT=4 nt=4 rep=2 : 9.706897
+k5 LPT=16 nt=4 rep=1 : 9.622237
+k5 LPT=16 nt=4 rep=2 : 9.662314
+k5 LPT=64 nt=4 rep=1 : 9.535182
+k5 LPT=64 nt=4 rep=2 : 9.616509
+k5 LPT=256 nt=4 rep=1 : 9.416598
+k5 LPT=256 nt=4 rep=2 : 9.411623
+k3-i nt=8 rep=1 : 16.530115
+k3-i nt=8 rep=2 : 16.175781
+k5 LPT=1 nt=8 rep=1 : 16.989952
+k5 LPT=1 nt=8 rep=2 : 16.879330
+k5 LPT=4 nt=8 rep=1 : 17.508463
+k5 LPT=4 nt=8 rep=2 : 17.690393
+k5 LPT=16 nt=8 rep=1 : 17.438627
+k5 LPT=16 nt=8 rep=2 : 17.546392
+k5 LPT=64 nt=8 rep=1 : 17.280766
+k5 LPT=64 nt=8 rep=2 : 16.488358
+k5 LPT=256 nt=8 rep=1 : 16.201319
+k5 LPT=256 nt=8 rep=2 : 16.488302
+k3-i nt=16 rep=1 : 24.619267
+k3-i nt=16 rep=2 : 24.774132
+k5 LPT=1 nt=16 rep=1 : 26.928432
+k5 LPT=1 nt=16 rep=2 : 26.965246
+k5 LPT=4 nt=16 rep=1 : 26.821423
+k5 LPT=4 nt=16 rep=2 : 26.995842
+k5 LPT=16 nt=16 rep=1 : 26.424561
+k5 LPT=16 nt=16 rep=2 : 26.384251
+k5 LPT=64 nt=16 rep=1 : 25.112370
+k5 LPT=64 nt=16 rep=2 : 25.224922
+k5 LPT=256 nt=16 rep=1 : 24.099447
+k5 LPT=256 nt=16 rep=2 : 25.364759
+k3-i nt=24 rep=1 : 31.207050
+k3-i nt=24 rep=2 : 30.761826
+k5 LPT=1 nt=24 rep=1 : 43.280125
+k5 LPT=1 nt=24 rep=2 : 39.721237
+k5 LPT=4 nt=24 rep=1 : 40.071411
+k5 LPT=4 nt=24 rep=2 : 42.974670
+k5 LPT=16 nt=24 rep=1 : 40.326691
+k5 LPT=16 nt=24 rep=2 : 38.607990
+k5 LPT=64 nt=24 rep=1 : 34.811234
+k5 LPT=64 nt=24 rep=2 : 35.438103
+k5 LPT=256 nt=24 rep=1 : 24.512726
+k5 LPT=256 nt=24 rep=2 : 25.438885
+k3-i nt=31 rep=1 : 43.922707
+k3-i nt=31 rep=2 : 41.751019
+k5 LPT=1 nt=31 rep=1 : 48.983166
+k5 LPT=1 nt=31 rep=2 : 48.471642
+k5 LPT=4 nt=31 rep=1 : 50.105175
+k5 LPT=4 nt=31 rep=2 : 49.256535
+k5 LPT=16 nt=31 rep=1 : 47.962551
+k5 LPT=16 nt=31 rep=2 : 49.570568
+k5 LPT=64 nt=31 rep=1 : 44.500488
+k5 LPT=64 nt=31 rep=2 : 39.576229
+k5 LPT=256 nt=31 rep=1 : 24.756422
+k5 LPT=256 nt=31 rep=2 : 24.634481
+k3-i nt=32 rep=1 : 38.577934
+k3-i nt=32 rep=2 : 41.782814
+k5 LPT=1 nt=32 rep=1 : 47.924927
+k5 LPT=1 nt=32 rep=2 : 45.545723
+k5 LPT=4 nt=32 rep=1 : 50.249714
+k5 LPT=4 nt=32 rep=2 : 49.880768
+k5 LPT=16 nt=32 rep=1 : 47.169323
+k5 LPT=16 nt=32 rep=2 : 43.249413
+k5 LPT=64 nt=32 rep=1 : 38.507725
+k5 LPT=64 nt=32 rep=2 : 44.150764
+k5 LPT=256 nt=32 rep=1 : 24.499384
+k5 LPT=256 nt=32 rep=2 : 24.827784
+k3-i nt=64 rep=1 : 19.615349
+k3-i nt=64 rep=2 : 22.321913
+k5 LPT=1 nt=64 rep=1 : 19.478319
+k5 LPT=1 nt=64 rep=2 : 20.520756
+k5 LPT=4 nt=64 rep=1 : 19.931370
+k5 LPT=4 nt=64 rep=2 : 21.036190
+k5 LPT=16 nt=64 rep=1 : 23.809582
+k5 LPT=16 nt=64 rep=2 : 20.701658
+k5 LPT=64 nt=64 rep=1 : 21.237749
+k5 LPT=64 nt=64 rep=2 : 21.410074
+k5 LPT=256 nt=64 rep=1 : 26.467350
+k5 LPT=256 nt=64 rep=2 : 25.934481

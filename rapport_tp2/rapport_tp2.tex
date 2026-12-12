@@ -1,0 +1,459 @@
+\documentclass{article}
+\usepackage[a4paper, margin=2cm]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{amsmath}
+\usepackage{adjustbox}
+\usepackage{listings}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usetikzlibrary{babel}
+\usepackage{subcaption}
+\usepackage{float} % option [H] des figures
+
+\pgfplotsset{
+  hqs/.style={
+    width=\linewidth, height=6.5cm,
+    xmode=log, log basis x=2,
+    xtick={1,2,4,8,16,32}, xticklabels={1,2,4,8,16,32},
+    xmin=0.85, xmax=38,
+    xlabel={Nombre de threads},
+    grid=major, grid style={gray!25},
+    legend style={font=\scriptsize, at={(0.02,0.98)}, anchor=north west, cells={anchor=west}},
+    every axis plot/.append style={thick, mark size=1.6pt},
+  },
+}
+\definecolor{cA}{RGB}{0,166,80}
+\definecolor{cB}{RGB}{150,75,0}
+\definecolor{cC}{RGB}{70,130,200}
+\definecolor{cD}{RGB}{200,90,20}
+\lstset{language=C, basicstyle=\ttfamily\small, columns=fullflexible, frame=single, breaklines=true}
+
+% Passages qui dependent des mesures sur Kyle : a remplir puis a supprimer
+\newcommand{\afaire}[1]{\textcolor{red}{[À compléter : #1]}}
+
+% Les tableaux et les courbes sont generes par analyse.py dans donnees/
+\newif\ifdonnees
+\IfFileExists{donnees/chiffres.tex}{\donneestrue\input{donnees/chiffres.tex}}{\donneesfalse}
+\newcommand{\tabdonnees}[1]{\ifdonnees\input{donnees/#1}\else\fbox{\texttt{donnees/#1} manquant : lancer \texttt{analyse.py}}\fi}
+
+\title{HPC-1N -- TP2-3\\[2pt]\large Hyper-quicksort multithread en OpenMP}
+\author{Anas Tariq \and Felipe Fazio}
+\date{Décembre 2026}
+
+\begin{document}
+
+\maketitle
+
+\tableofcontents
+
+\bigskip
+\noindent Les mesures ont été faites sur un n\oe ud Kyle réservé en entier : 2 processeurs Intel Xeon Silver 4110 de 8 c\oe urs physiques chacun, avec 2 c\oe urs logiques par c\oe ur physique (hyperthreading), soit 32 c\oe urs logiques. Chaque processeur a sa propre mémoire : la machine a donc 2 n\oe uds NUMA. Les sources sont dans le dossier \texttt{HPC1N-TP2} : \texttt{hyperquicksort.c} (première démarche), \texttt{hyperquicksort\_numa.c} (seconde démarche), le \texttt{Makefile}, le script de mesures \texttt{run\_campagne.sh} et le script \texttt{analyse.py} qui produit les tableaux et les courbes de ce rapport.
+
+\section{Algorithme}
+
+\subsection{Principe}
+
+On travaille sur un hypercube de $P = 2^d$ threads ($d = 4$ pour les 16 c\oe urs physiques de Kyle). Le thread \texttt{me} et son voisin en dimension $i$ ne diffèrent que par le bit $i$ de leur numéro : le voisin est \texttt{me \textasciicircum{} (1<<i)}.
+
+Au départ, chaque thread reçoit $N/P$ valeurs consécutives de la table et les trie avec \texttt{qsort}. Ce tri initial est ce qui rend la suite peu coûteuse : la médiane d'une liste triée est simplement son élément du milieu, le découpage d'une liste triée selon un pivot se fait par dichotomie en $O(\log(N/P))$, et deux demi-listes triées se fusionnent en $O(N/P)$ en gardant une liste triée. C'est la version optimisée vue en cours.
+
+On fait ensuite $d$ étapes, sur les dimensions $d-1, d-2, \dots, 0$. À l'étape sur la dimension $i$, les threads qui ont les mêmes bits au-dessus de $i$ forment un sous-hypercube de $2^{i+1}$ threads. Pour chaque sous-hypercube :
+\begin{enumerate}
+\item son \emph{leader} (le thread dont les bits $0$ à $i$ sont nuls) choisit un pivot ;
+\item chaque thread coupe sa liste en deux : les valeurs $<$ pivot et les valeurs $\geq$ pivot ;
+\item le thread dont le bit $i$ vaut 0 garde sa partie basse et récupère la partie basse de son voisin ; le thread dont le bit $i$ vaut 1 garde sa partie haute et récupère celle de son voisin ;
+\item chaque thread fusionne ses deux demi-listes triées.
+\end{enumerate}
+Après cette étape, toutes les valeurs de la moitié « bit $i$ = 0 » du sous-hypercube sont inférieures à toutes celles de la moitié « bit $i$ = 1 ». Au bout des $d$ étapes, chaque liste est triée et toutes les valeurs du thread $t$ sont inférieures ou égales à celles du thread $t+1$. Il suffit de lire les listes dans l'ordre des threads pour obtenir la table triée, il n'y a pas de tri final.
+
+Le tableau~\ref{tab:exemple} suit le thread 5 ($0101$ en binaire) sur l'hypercube de 16 threads.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{cccccc}
+\toprule
+Étape & Dimension $i$ & Sous-hypercube & Leader & Voisin & Partie gardée \\
+\midrule
+0 & 3 & threads 0 à 15 & 0 & 13 ($1101$) & basse (bit 3 = 0) \\
+1 & 2 & threads 0 à 7  & 0 & 1 ($0001$)  & haute (bit 2 = 1) \\
+2 & 1 & threads 4 à 7  & 4 & 7 ($0111$)  & basse (bit 1 = 0) \\
+3 & 0 & threads 4 et 5 & 4 & 4 ($0100$)  & haute (bit 0 = 1) \\
+\bottomrule
+\end{tabular}
+\caption{Déroulement des 4 étapes pour le thread 5 avec 16 threads.}
+\label{tab:exemple}
+\end{table}
+
+Les valeurs égales au pivot partent toujours dans la partie haute. Le résultat reste juste même avec beaucoup de doublons : nous l'avons vérifié avec une table qui ne contient que 5 valeurs différentes. Les listes deviennent alors très déséquilibrées, mais c'est une limite de l'algorithme et pas une erreur.
+
+\subsection{Choix du pivot}
+
+Le cours prend la médiane de la liste du leader. Si les données sont réparties de façon homogène, la médiane d'une liste est proche de la médiane de tout le sous-hypercube, et chaque étape coupe les données à peu près en deux. La liste du leader peut cependant être vide, par exemple s'il y a moins de valeurs que de threads ou beaucoup de valeurs égales. Dans ce cas on prend la médiane de la première liste non vide du sous-hypercube. C'est la variante \emph{pivot 0}, utilisée par défaut.
+
+Comme le demande l'énoncé, nous avons aussi programmé une seconde variante, \emph{pivot 1} : le leader lit la médiane de chaque liste non vide du sous-hypercube (un accès mémoire par liste, puisque les listes sont triées) et prend la médiane de ces médianes. Elle coûte $2^{i+1}$ lectures au lieu d'une, ce qui est négligeable, et devrait mieux équilibrer les listes. Les deux variantes sont comparées à la section~\ref{sec:pivot}.
+
+\subsection{Coût théorique}
+
+En reprenant la modélisation du cours (sans les temps de communication, puisque les threads lisent directement les listes des autres), le temps parallèle vaut à peu près
+\begin{align*}
+T_{par}(N,P) \approx{} & \alpha\,\frac{N}{P}\log\frac{N}{P}\,t_{comp} + \log(P)\,\log\frac{N}{P}\,t_{comp} \\
+ & + \log(P)\,\frac{N}{P}\,t_{comp} + 4\log(P)\,t_{barr},
+\end{align*}
+avec le tri initial, les dichotomies, les fusions et les barrières (4 par étape dans la première démarche). Le tri séquentiel coûte $\alpha N \log(N)\, t_{comp}$. Si les fusions étaient gratuites, l'accélération serait $P\log(N)/\log(N/P)$, un peu plus que $P$ : avec $N = 10^8$ et $P = 16$, $\log_2 N \approx 26{,}6$ et $\log_2(N/P) \approx 22{,}6$, soit une accélération possible de 18,8. Chaque thread trie en effet une liste plus courte, ce qui demande moins de niveaux de comparaisons. En pratique les $\log(P)$ fusions ajoutent du travail, et surtout elles lisent et écrivent toute la table à chaque étape : elles sont limitées par la bande passante mémoire, qui est partagée par tous les c\oe urs d'un processeur.
+
+Avec un seul thread, $d = 0$ : le programme fait un seul \texttt{qsort} sur toute la table. Le temps sur 1 thread et le temps du \texttt{qsort} de la bibliothèque doivent donc être presque identiques, et les deux références séquentielles demandées par l'énoncé donnent presque les mêmes accélérations.
+
+\section{Première démarche : deux tables partagées}
+
+\subsection{Structures de données}
+
+Le thread principal alloue, avant la région parallèle, deux tables de $N$ \texttt{double} : \texttt{Tab[0]} et \texttt{Tab[1]} (question 2.2). À chaque étape, les threads lisent la table courante \texttt{Tab[s]} et écrivent leurs nouvelles listes dans \texttt{Tab[1-s]}, puis les rôles s'inversent. Personne n'écrit dans la table qu'on lit, il n'y a donc pas de conflit entre la lecture d'une demi-liste par le voisin et l'écriture de la nouvelle liste.
+
+Les listes n'ont pas toutes la même taille : même un bon pivot coupe chaque liste à un endroit un peu différent. Il faut donc des métadonnées (question 2.3), regroupées dans une structure :
+
+\begin{lstlisting}
+typedef struct {
+  int start[MAX_TH];   // Index of the first value of the list of each thread
+  int size[MAX_TH];    // Nb of values of the list of each thread
+  int split[MAX_TH];   // Nb of values < pivot (= division point of the list)
+} Meta_t;
+
+double *Tab[2];        // Data tables: Tab[s] is read, Tab[1-s] is written
+Meta_t  Meta[2];       // Meta[s]: start of the step, Meta[1-s]: end of the step
+double  Pivot[MAX_TH]; // Pivot of each sub-hypercube, stored at its leader index
+\end{lstlisting}
+
+\texttt{Meta[s]} décrit la table lue pendant l'étape et \texttt{Meta[1-s]} est rempli pendant l'étape pour décrire la table écrite. Le point de coupure \texttt{split} est partagé parce que le voisin en a besoin pour savoir quelle partie lire. Le pivot est rangé à l'indice du leader, ce qui donne une case différente à chaque sous-hypercube.
+
+Au départ, si $N$ n'est pas divisible par $P$, les $N \bmod P$ premiers threads reçoivent une valeur de plus. Les 4 tailles de l'énoncé sont divisibles par 32, mais le code reste juste pour toute taille.
+
+\subsection{Code}
+
+La région parallèle crée $P$ threads qui exécutent tous \texttt{HyperQuicksort()}. Voici le c\oe ur de cette fonction, après le tri initial de chaque liste :
+
+\begin{lstlisting}
+for (int step = 0; step < Dim; step++) {
+  double *in  = Tab[s];         // Read here
+  double *out = Tab[1 - s];     // Write here
+  Meta_t *cur = &Meta[s];       // Description of 'in'
+  Meta_t *nxt = &Meta[1 - s];   // Description of 'out'
+
+  int d       = Dim - 1 - step;             // Dimension of this step
+  int mask    = 1 << d;
+  int partner = me ^ mask;                  // Neighbour in dimension d
+  int leader  = me & ~((mask << 1) - 1);    // 1st thread of my sub-cube
+  int keepLow = ((me & mask) == 0);         // Bit d = 0: keep values < pivot
+
+  // 1 - The leader of each sub-hypercube chooses its pivot
+  if (me == leader)
+    Pivot[leader] = ChoosePivot(in, cur, leader, 2 * mask);
+  #pragma omp barrier           // Everybody needs the pivot of its sub-cube
+
+  // 2 - Division point of my (sorted) list
+  cur->split[me] = SplitPoint(&in[cur->start[me]], cur->size[me], Pivot[leader]);
+  #pragma omp barrier           // My partner needs my split
+
+  // 3 - New size of my list
+  int lowMe  = cur->split[me],      highMe = cur->size[me] - lowMe;
+  int lowP   = cur->split[partner], highP  = cur->size[partner] - lowP;
+  nxt->size[me] = keepLow ? lowMe + lowP : highMe + highP;
+  #pragma omp barrier           // Everybody needs all the new sizes
+
+  // 4 - New start of my list: sum of the new sizes of threads 0..me-1
+  int newStart = 0;
+  for (int th = 0; th < me; th++) newStart += nxt->size[th];
+  nxt->start[me] = newStart;
+
+  // 5 - Merge my kept part and the part of my partner (read in place)
+  if (keepLow)
+    Merge(&in[cur->start[me]],      lowMe,
+          &in[cur->start[partner]], lowP,  &out[newStart]);
+  else
+    Merge(&in[cur->start[me] + lowMe],      highMe,
+          &in[cur->start[partner] + lowP],  highP, &out[newStart]);
+  #pragma omp barrier           // 'out' and 'nxt' are complete
+
+  // 6 - Swap the tables (data and metadata)
+  s = 1 - s;
+}
+\end{lstlisting}
+
+Le masque \texttt{\textasciitilde((mask<<1)-1)} met à zéro les bits $0$ à $d$ de \texttt{me}, ce qui donne le premier thread du sous-hypercube. \texttt{SplitPoint} est une dichotomie qui renvoie le nombre de valeurs strictement inférieures au pivot, et \texttt{Merge} une fusion classique de deux listes triées. Le voisin n'est jamais recopié : sa demi-liste est lue directement dans \texttt{in}, comme le suggère le cours pour la mémoire partagée.
+
+Chaque étape contient 4 barrières, et aucune ne peut être retirée :
+\begin{itemize}
+\item après le choix du pivot, car tous les threads du sous-hypercube le lisent ;
+\item après le calcul de \texttt{split}, car le voisin le lit à l'étape 3 ;
+\item après le calcul des nouvelles tailles, car chaque thread fait la somme des tailles de tous les threads qui le précèdent pour connaître le début de sa nouvelle liste ;
+\item après la fusion, car à l'étape suivante \texttt{Tab[1-s]} devient la table lue et le leader parcourt les nouvelles métadonnées.
+\end{itemize}
+La variable \texttt{s} est locale à chaque thread. Tous les threads l'inversent au même moment, après la dernière barrière, sans synchronisation supplémentaire. Le \texttt{qsort} de la bibliothèque C peut être appelé par plusieurs threads en même temps : il ne travaille que sur la zone passée en paramètre et la fonction de comparaison n'a pas d'état.
+
+Au début de \texttt{HyperQuicksort()}, chaque thread vérifie que \texttt{omp\_get\_num\_threads()} vaut bien $P$ : l'algorithme a besoin d'exactement un thread par n\oe ud de l'hypercube. Le nombre de threads doit être une puissance de 2.
+
+\subsection{Vérification}
+
+À la fin, le programme compare la table obtenue, élément par élément, à une copie triée par \texttt{qsort} (question 2.5), et vérifie que la somme des tailles finales vaut $N$. Il affiche aussi les tailles finales des listes et le déséquilibre, c'est-à-dire la taille de la plus grande liste divisée par $N/P$ (1 pour un équilibre parfait).
+
+Nous avons testé les deux programmes avec 1 à 64 threads, des tailles qui ne sont pas des multiples de $P$, moins de valeurs que de threads (certaines listes sont alors vides), et une table avec seulement 5 valeurs différentes. Le résultat est identique au \texttt{qsort} dans tous les cas. Avec 16 threads et 32 valeurs par thread, les listes finales vont de \afaire{taille min} à \afaire{taille max} valeurs : le pivot pris dans une seule liste de 32 valeurs est une estimation assez grossière de la médiane.
+
+\subsection{Protocole de mesure}
+
+Le programme est compilé avec \texttt{gcc -O3 -fopenmp} et lancé par \texttt{run\_campagne.sh} avec \texttt{OMP\_PLACES=cores} et \texttt{OMP\_PROC\_BIND=close}. Les threads 0 à 7 sont ainsi placés sur le premier processeur et les threads 8 à 15 sur le second. Avec 32 threads, chaque c\oe ur physique en reçoit deux.
+
+Le temps de l'hyper-quicksort est mesuré par le thread 0 avec \texttt{omp\_get\_wtime()}, entre une barrière placée juste après l'entrée dans la région parallèle et la fin de la dernière étape. Il comprend donc le tri initial et toutes les étapes, mais pas la création des threads, la recopie des données initiales ni la vérification. Le \texttt{qsort} de référence est chronométré dans le même programme, sur les mêmes données, et nous gardons le meilleur des \texttt{qsort} mesurés pour chaque taille. Chaque configuration de l'hyper-quicksort est lancée 3 fois et nous gardons aussi le meilleur temps.
+
+Nous utilisons trois grandeurs, sans unité :
+\[
+S_{\text{qsort}}(P) = \frac{T_{\text{qsort}}}{T(P)}, \qquad S_1(P) = \frac{T(1)}{T(P)}, \qquad e(P) = \frac{S_{\text{qsort}}(P)}{P}.
+\]
+$S_{\text{qsort}}$ prend comme référence le \texttt{qsort} séquentiel de la bibliothèque C et $S_1$ notre code réduit à une région de 1 thread. Pour 32 threads, l'efficacité est calculée avec $P = 32$ même s'il n'y a que 16 c\oe urs physiques.
+
+\subsection{Résultats}
+
+\ifdonnees
+Le \texttt{qsort} séquentiel trie $10^8$ valeurs en \TqsortCentM\ s, $10^7$ valeurs en \TqsortDixM\ s, $10^6$ valeurs en \TqsortUnM\ s et $10^5$ valeurs en \TqsortCentK\ s.
+\fi
+
+\begin{table}[H]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\tabdonnees{tab_temps_partagee_p0.tex}
+\end{adjustbox}
+\caption{Temps de tri en secondes, première démarche, pivot 0 (meilleur de 3 exécutions).}
+\label{tab:temps-p}
+\end{table}
+
+\begin{table}[H]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\tabdonnees{tab_acc_partagee_p0.tex}
+\end{adjustbox}
+\caption{Accélérations $S_{\text{qsort}}$ et $S_1$ et efficacité $e$ (en \%), première démarche, pivot 0.}
+\label{tab:acc-p}
+\end{table}
+
+\ifdonnees
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[hqs, ymin=0, ylabel={Accélération $S_{\text{qsort}}$ (sans unité)}]
+\addplot[gray, dashed] coordinates {(1,1) (2,2) (4,4) (8,8) (16,16) (32,32)};
+\addlegendentry{idéale}
+\addplot[cA, mark=triangle*] table[x=threads, y=s_qsort] {donnees/acc_partagee_p0_CentK.dat};
+\addlegendentry{$10^5$ valeurs}
+\addplot[cB, mark=square*] table[x=threads, y=s_qsort] {donnees/acc_partagee_p0_UnM.dat};
+\addlegendentry{$10^6$ valeurs}
+\addplot[cC, mark=*] table[x=threads, y=s_qsort] {donnees/acc_partagee_p0_DixM.dat};
+\addlegendentry{$10^7$ valeurs}
+\addplot[cD, mark=diamond*] table[x=threads, y=s_qsort] {donnees/acc_partagee_p0_CentM.dat};
+\addlegendentry{$10^8$ valeurs}
+\end{axis}
+\end{tikzpicture}
+\caption{Accélération par rapport au \texttt{qsort} séquentiel selon le nombre de threads, première démarche, pivot 0.}
+\label{fig:acc-p}
+\end{figure}
+\fi
+
+Le tableau~\ref{tab:part-p} donne la part du tri initial dans le temps total. Le reste correspond aux $\log_2 P$ étapes de découpage, fusion et synchronisation.
+
+\begin{table}[H]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\tabdonnees{tab_part_tri_partagee_p0.tex}
+\end{adjustbox}
+\caption{Part du tri initial dans le temps de l'hyper-quicksort (en \%), première démarche, pivot 0.}
+\label{tab:part-p}
+\end{table}
+
+\subsection{Analyse}
+
+\paragraph{Les deux références séquentielles.} Comme prévu, $S_1$ et $S_{\text{qsort}}$ sont très proches : sur 1 thread notre code fait un seul \texttt{qsort} de toute la table. \afaire{vérifier que $T(1)/T_{\text{qsort}}$ reste proche de 1 pour toutes les tailles et donner l'écart}.
+
+\paragraph{Jusqu'à 8 threads.} \afaire{commenter les valeurs de $S$ pour 2, 4 et 8 threads}. Une efficacité proche de 100\,\%, ou même un peu au-dessus, n'est pas surprenante : chaque thread trie $N/P$ valeurs et le tri coûte $\frac{N}{P}\log\frac{N}{P}$, qui est plus petit que $\frac{1}{P}N\log N$. Tant que les fusions restent peu coûteuses par rapport au tri, on peut dépasser $P$. Jusqu'à 8 threads, tous les threads sont sur le premier processeur, à côté de la mémoire où le thread principal a écrit les deux tables.
+
+\paragraph{16 threads.} \afaire{commenter le passage de 8 à 16 threads}. À partir de 16 threads, la moitié des threads est sur le second processeur. Ils trient puis fusionnent des données qui sont dans la mémoire du premier processeur : chaque accès traverse le lien entre les deux processeurs, et le contrôleur mémoire du premier processeur sert à lui seul les 16 c\oe urs. C'est ce que la seconde démarche cherche à corriger.
+
+\paragraph{32 threads.} \afaire{dire si l'hyperthreading apporte quelque chose}. Le tri et la fusion font surtout des comparaisons et des accès mémoire, avec peu de calcul : deux threads sur le même c\oe ur se partagent les mêmes caches L1 et L2 et la même bande passante.
+
+\paragraph{Effet de la taille.} \afaire{comparer les courbes des 4 tailles}. Pour $10^5$ valeurs, une liste ne contient que $10^5/P$ valeurs : avec 16 threads cela fait 6\,250 valeurs, triées en quelques centaines de microsecondes. Les coûts fixes, comme les 18 barrières du tri sur 16 threads, et le déséquilibre entre listes, plus fort quand elles sont courtes, pèsent alors davantage (tableau~\ref{tab:part-p}). Pour les grandes tailles, le tri initial domine et l'algorithme passe mieux à l'échelle, jusqu'à ce que la bande passante mémoire limite les fusions.
+
+\section{Choix du pivot}
+\label{sec:pivot}
+
+Le tableau~\ref{tab:pivot} compare les deux variantes sur la première démarche. Le déséquilibre est la taille de la plus grande liste finale divisée par $N/P$ : c'est le thread qui a la plus grande liste qui fixe la durée des dernières fusions.
+
+\begin{table}[H]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\tabdonnees{tab_pivot.tex}
+\end{adjustbox}
+\caption{Déséquilibre des listes finales (sans unité) et temps de tri (s) selon le choix du pivot, première démarche.}
+\label{tab:pivot}
+\end{table}
+
+Plus les listes sont longues, plus la médiane d'une seule liste est une bonne estimation de la médiane du sous-hypercube, et plus le déséquilibre se rapproche de 1 avec les deux pivots. \afaire{dire si le pivot 1 réduit le déséquilibre et si cela se voit sur le temps}. Les données sont tirées uniformément : le pivot du cours fonctionne donc déjà bien, et la médiane des médianes serait surtout utile si les données de départ étaient réparties de façon moins homogène entre les threads.
+
+\section{Seconde démarche : listes locales à chaque thread}
+
+\subsection{Structures de données}
+
+Dans la première démarche, le thread principal écrit les deux tables. Sous Linux, une page mémoire est placée sur le n\oe ud NUMA du thread qui l'écrit en premier (\emph{first touch}) : les deux tables sont donc entièrement dans la mémoire du premier processeur.
+
+Dans \texttt{hyperquicksort\_numa.c}, le thread principal n'alloue plus que des tables de pointeurs et de métadonnées, de $P$ cases chacune :
+
+\begin{lstlisting}
+double **Loc[2];      // Loc[s][th]: address of the list, allocated by thread th
+int     *Size[2];     // Size[s][th]: nb of values of the list
+int     *Cap[2];      // Cap[s][th]: nb of values the allocated list can hold
+int     *Split;       // Split[th]: nb of values < pivot in the current list
+\end{lstlisting}
+
+Au début de la région parallèle, chaque thread alloue ses deux listes, y recopie ses $N/P$ valeurs initiales et remplit la seconde liste de zéros. Comme c'est lui qui écrit ces pages en premier, elles sont placées dans la mémoire de son processeur. Ces opérations sont faites avant le début de la mesure.
+
+Il n'y a plus de table globale à remplir de façon contiguë : la nouvelle liste d'un thread est dans sa propre table. On n'a plus besoin de la somme des tailles des threads précédents, et la barrière qui la précédait disparaît. Il reste 3 barrières par étape au lieu de 4.
+
+\subsection{Code}
+
+\begin{lstlisting}
+// 3 - Size of my next list. No prefix sum here: each list has its own table.
+const double *mine = Loc[s][me], *his = Loc[s][partner];
+int lowMe = Split[me],      highMe = Size[s][me] - lowMe;
+int lowP  = Split[partner], highP  = Size[s][partner] - lowP;
+int newSize = keepLow ? lowMe + lowP : highMe + highP;
+
+// 4 - The next list does not fit: replace it by a bigger one. Nobody reads
+//     my lists of parity 1-s during this step, so no synchronization.
+if (newSize > Cap[1 - s][me]) {
+  free(Loc[1 - s][me]);
+  Cap[1 - s][me] = newSize + newSize / MARGIN + 16;
+  Loc[1 - s][me] = AllocList(Cap[1 - s][me]);
+  NbRealloc[me]++;
+}
+
+// 5 - Merge my kept part and the part of my partner (read in his list)
+if (keepLow)
+  Merge(mine, lowMe, his, lowP, Loc[1 - s][me]);
+else
+  Merge(mine + lowMe, highMe, his + lowP, highP, Loc[1 - s][me]);
+Size[1 - s][me] = newSize;
+#pragma omp barrier           // All the new lists are complete
+\end{lstlisting}
+
+Une liste ne garde pas forcément la même taille d'une étape à l'autre, c'est pourquoi chaque liste est allouée avec une marge de 25\,\% (\texttt{MARGIN} vaut 4) plus 16 cases. Si la nouvelle liste ne tient pas, le thread libère l'ancienne et en alloue une plus grande. Nous utilisons \texttt{free} puis \texttt{malloc} plutôt que \texttt{realloc} : l'ancien contenu ne sert plus, et \texttt{realloc} le recopierait pour rien. La nouvelle zone est allouée et écrite par le thread lui-même, donc elle reste locale. Ce remplacement est sans danger : pendant l'étape, les autres threads ne lisent que les listes de parité \texttt{s}, et la liste remplacée est de parité \texttt{1-s}.
+
+Chaque thread écrit maintenant uniquement dans sa propre mémoire. Il lit sa liste (locale) et la demi-liste de son voisin. Avec \texttt{OMP\_PROC\_BIND=close}, le voisin est sur l'autre processeur à une seule étape : la première, en dimension 3 pour 16 threads (\texttt{me \textasciicircum{} 8}) et en dimension 4 pour 32 threads (\texttt{me \textasciicircum{} 16}). Aux étapes suivantes, les échanges restent à l'intérieur d'un processeur. Le tri initial, qui est la partie la plus longue, se fait aussi entièrement en mémoire locale.
+
+Jusqu'à 8 threads, tous les threads sont sur le premier processeur, dont la mémoire contient déjà les tables de la première démarche : les deux versions doivent alors donner les mêmes temps. Cela sert de point de contrôle.
+
+\subsection{Résultats}
+
+\begin{table}[H]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\tabdonnees{tab_temps_locale_p0.tex}
+\end{adjustbox}
+\caption{Temps de tri en secondes, seconde démarche (listes locales), pivot 0.}
+\label{tab:temps-l}
+\end{table}
+
+\begin{table}[H]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\tabdonnees{tab_acc_locale_p0.tex}
+\end{adjustbox}
+\caption{Accélérations $S_{\text{qsort}}$ et $S_1$ et efficacité $e$ (en \%), seconde démarche, pivot 0.}
+\label{tab:acc-l}
+\end{table}
+
+Le tableau~\ref{tab:gain} donne le rapport entre le temps de la première démarche et celui de la seconde : une valeur supérieure à 1 signifie que les listes locales vont plus vite.
+
+\begin{table}[H]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\tabdonnees{tab_gain_numa_p0.tex}
+\end{adjustbox}
+\caption{Rapport $T_{\text{tables partagées}} / T_{\text{listes locales}}$ (sans unité), pivot 0.}
+\label{tab:gain}
+\end{table}
+
+\ifdonnees
+\begin{figure}[H]
+\centering
+\begin{subfigure}[t]{0.49\textwidth}
+\begin{tikzpicture}
+\begin{axis}[hqs, ymin=0, ylabel={Accélération $S_{\text{qsort}}$ (sans unité)}]
+\addplot[gray, dashed] coordinates {(1,1) (2,2) (4,4) (8,8) (16,16) (32,32)};
+\addlegendentry{idéale}
+\addplot[cA, mark=triangle*] table[x=threads, y=s_qsort] {donnees/acc_locale_p0_CentK.dat};
+\addlegendentry{$10^5$}
+\addplot[cB, mark=square*] table[x=threads, y=s_qsort] {donnees/acc_locale_p0_UnM.dat};
+\addlegendentry{$10^6$}
+\addplot[cC, mark=*] table[x=threads, y=s_qsort] {donnees/acc_locale_p0_DixM.dat};
+\addlegendentry{$10^7$}
+\addplot[cD, mark=diamond*] table[x=threads, y=s_qsort] {donnees/acc_locale_p0_CentM.dat};
+\addlegendentry{$10^8$}
+\end{axis}
+\end{tikzpicture}
+\caption{Accélération de la seconde démarche.}
+\end{subfigure}
+\hfill
+\begin{subfigure}[t]{0.49\textwidth}
+\begin{tikzpicture}
+\begin{axis}[hqs, ylabel={$T_{\text{partagées}} / T_{\text{locales}}$ (sans unité)}]
+\addplot[gray, dashed, forget plot] coordinates {(1,1) (32,1)};
+\addplot[cA, mark=triangle*] table[x=threads, y=gain] {donnees/gain_p0_CentK.dat};
+\addlegendentry{$10^5$}
+\addplot[cB, mark=square*] table[x=threads, y=gain] {donnees/gain_p0_UnM.dat};
+\addlegendentry{$10^6$}
+\addplot[cC, mark=*] table[x=threads, y=gain] {donnees/gain_p0_DixM.dat};
+\addlegendentry{$10^7$}
+\addplot[cD, mark=diamond*] table[x=threads, y=gain] {donnees/gain_p0_CentM.dat};
+\addlegendentry{$10^8$}
+\end{axis}
+\end{tikzpicture}
+\caption{Gain des listes locales.}
+\end{subfigure}
+\caption{Seconde démarche : accélération par rapport au \texttt{qsort} et comparaison avec la première démarche, pivot 0.}
+\label{fig:numa}
+\end{figure}
+\fi
+
+\begin{table}[H]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\tabdonnees{tab_realloc_p0.tex}
+\end{adjustbox}
+\caption{Nombre total de listes réallouées pendant le tri (tous threads confondus), pivot 0.}
+\label{tab:realloc}
+\end{table}
+
+\subsection{Analyse}
+
+\afaire{vérifier qu'il n'y a pas de différence jusqu'à 8 threads (rapport proche de 1)}.
+
+\afaire{dire si les résultats s'améliorent à 16 et 32 threads, et pour quelles tailles}. Le gain attendu vient surtout du tri initial et des fusions, qui lisent et écrivent maintenant la mémoire locale de chaque processeur, et de la répartition des accès sur les deux contrôleurs mémoire au lieu d'un seul. Pour $10^5$ valeurs, les listes tiennent presque dans les caches et le temps est dominé par les barrières : on ne doit pas s'attendre à un grand changement.
+
+\afaire{commenter le nombre de réallocations}. Avec une marge de 25\,\%, les réallocations sont rares pour les grandes listes, car un pivot pris dans une liste de plusieurs centaines de milliers de valeurs coupe presque exactement au milieu. Elles sont plus fréquentes pour les petites listes, mais elles coûtent alors très peu.
+
+\section{Conclusion}
+
+L'hyper-quicksort se programme assez naturellement en OpenMP : un thread par n\oe ud de l'hypercube, une seule région parallèle, et des barrières à la place des échanges de messages. En mémoire partagée, un thread lit directement la demi-liste de son voisin, sans la recopier, mais il faut maintenir des métadonnées partagées (taille, début et point de coupure de chaque liste) et synchroniser les threads 3 ou 4 fois par étape.
+
+\afaire{résumer les meilleures accélérations obtenues, le nombre de threads optimal, l'effet de la taille, l'apport du second pivot et celui des listes locales}.
+
+\appendix
+\section{Reproduire les mesures}
+
+Sur un n\oe ud Kyle réservé, dans le dossier \texttt{HPC1N-TP2} :
+\begin{lstlisting}[language=bash]
+bash run_campagne.sh                        # compile, checks, then all measurements
+python3 analyse.py resultats_campagne.csv ../rapport_tp2/donnees
+\end{lstlisting}
+Le script \texttt{analyse.py} écrit les tableaux et les fichiers de données des courbes dans \texttt{rapport\_tp2/donnees}. Un lancement isolé se fait avec \texttt{./hqs -t 16 -n 1000000 -p 0 -r 3} (ou \texttt{./hqs\_numa}), et \texttt{./hqs -t 16 -v} affiche les 16 listes de 32 valeurs avant et après le tri.
+
+\end{document}

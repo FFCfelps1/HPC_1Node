@@ -1,0 +1,5 @@
+PWD C:/Users/felip/Desktop/GitHub/HPC_1Node
+INPUT c:/texlive/2026/texmf.cnf
+INPUT c:/texlive/2026/texmf-dist/web2c/texmf.cnf
+INPUT c:/texlive/2026/texmf-var/web2c/pdftex/pdflatex.fmt
+INPUT relatorio.tex

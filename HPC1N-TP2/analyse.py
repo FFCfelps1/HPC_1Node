@@ -1,0 +1,236 @@
+#!/usr/bin/env python3
+"""TP2-3 - Turns resultats_campagne.csv into LaTeX tables and data files for pgfplots.
+
+Usage: python3 analyse.py [resultats_campagne.csv] [output folder]
+Default output folder: ../rapport_tp2/donnees
+
+For each configuration (version, pivot, size, nb of threads) we keep the best
+(minimum) time of the runs. The qsort reference of a size is the minimum of all
+the qsort times measured for this size.
+"""
+
+import csv
+import math
+import os
+import sys
+from collections import defaultdict
+
+CSV_FILE = sys.argv[1] if len(sys.argv) > 1 else "resultats_campagne.csv"
+OUT_DIR = sys.argv[2] if len(sys.argv) > 2 else os.path.join("..", "rapport_tp2", "donnees")
+
+SIZE_LABEL = {100000: "$10^5$", 1000000: "$10^6$", 10000000: "$10^7$", 100000000: "$10^8$"}
+SIZE_NAME = {100000: "CentK", 1000000: "UnM", 10000000: "DixM", 100000000: "CentM"}
+VERSION_NAME = {"shared": "partagee", "numa": "locale"}
+
+
+def fr(text):
+    """French decimal separator."""
+    return text.replace(".", ",")
+
+
+def fmt_time(x):
+    """Time in seconds with 3 significant digits, never in scientific notation."""
+    if x >= 100:
+        return fr("%.0f" % x)
+    decimals = max(0, 2 - int(math.floor(math.log10(x))))
+    return fr("%.*f" % (decimals, x))
+
+
+def fmt_ratio(x):
+    return fr("%.2f" % x) if x < 10 else fr("%.1f" % x)
+
+
+def size_label(n):
+    return SIZE_LABEL.get(n, str(n))
+
+
+# ---------------------------------------------------------------------------
+# Reading
+# ---------------------------------------------------------------------------
+rows = []
+with open(CSV_FILE) as f:
+    for r in csv.DictReader(f, delimiter=";"):
+        rows.append({
+            "version": r["version"], "pivot": int(r["pivot"]), "n": int(r["n"]),
+            "threads": int(r["threads"]), "t_qsort": float(r["t_qsort"]),
+            "t_local": float(r["t_local"]), "t_hqs": float(r["t_hqs"]),
+            "imbalance": float(r["imbalance"]), "ok": int(r["ok"]),
+            "realloc": int(r["realloc"]),
+        })
+
+bad = [r for r in rows if r["ok"] != 1]
+if bad:
+    print("WARNING: %d runs with a wrong result" % len(bad))
+
+best = {}                    # (version, pivot, n, threads) -> best run
+qsort_ref = defaultdict(lambda: float("inf"))
+for r in rows:
+    key = (r["version"], r["pivot"], r["n"], r["threads"])
+    if key not in best or r["t_hqs"] < best[key]["t_hqs"]:
+        best[key] = r
+    qsort_ref[r["n"]] = min(qsort_ref[r["n"]], r["t_qsort"])
+
+versions = sorted({k[0] for k in best}, key=lambda v: 0 if v == "shared" else 1)
+pivots = sorted({k[1] for k in best})
+sizes = sorted({k[2] for k in best})
+threads = sorted({k[3] for k in best})
+
+os.makedirs(OUT_DIR, exist_ok=True)
+
+
+def write(name, text):
+    with open(os.path.join(OUT_DIR, name), "w") as f:
+        f.write(text)
+
+
+def header(first_cols, first_spec):
+    """Start of a tabular whose last columns are the nb of threads."""
+    k = len(first_cols)
+    t = "\\begin{tabular}{%s}\n\\toprule\n" % (first_spec + "r" * len(threads))
+    t += " & " * k + "\\multicolumn{%d}{c}{Nombre de threads} \\\\\n" % len(threads)
+    t += "\\cmidrule(l){%d-%d}\n" % (k + 1, k + len(threads))
+    t += " & ".join(first_cols + [str(th) for th in threads]) + " \\\\\n\\midrule\n"
+    return t
+
+
+def get(v, p, n, t):
+    return best.get((v, p, n, t))
+
+
+# ---------------------------------------------------------------------------
+# Tables
+# ---------------------------------------------------------------------------
+for v in versions:
+    for p in pivots:
+        suffix = "%s_p%d" % (VERSION_NAME[v], p)
+
+        # Times (s)
+        t = header(["Taille", "qsort (s)"], "lr")
+        for n in sizes:
+            cells = [size_label(n), fmt_time(qsort_ref[n])]
+            for th in threads:
+                r = get(v, p, n, th)
+                cells.append(fmt_time(r["t_hqs"]) if r else "--")
+            t += " & ".join(cells) + " \\\\\n"
+        t += "\\bottomrule\n\\end{tabular}\n"
+        write("tab_temps_%s.tex" % suffix, t)
+
+        # Speedups and efficiencies
+        t = header(["Taille", ""], "ll")
+        for i, n in enumerate(sizes):
+            r1 = get(v, p, n, 1)
+            s_q, s_1, eff = [], [], []
+            for th in threads:
+                r = get(v, p, n, th)
+                if r is None:
+                    s_q.append("--"); s_1.append("--"); eff.append("--")
+                    continue
+                sq = qsort_ref[n] / r["t_hqs"]
+                s_q.append(fmt_ratio(sq))
+                s_1.append(fmt_ratio(r1["t_hqs"] / r["t_hqs"]) if r1 else "--")
+                eff.append("%.0f" % (100 * sq / th))
+            if i > 0:
+                t += "\\midrule\n"
+            t += "\\multirow{3}{*}{%s} & $S_{\\text{qsort}}$ & " % size_label(n) + " & ".join(s_q) + " \\\\\n"
+            t += " & $e$ (\\%) & " + " & ".join(eff) + " \\\\\n"
+            t += " & $S_{1}$ & " + " & ".join(s_1) + " \\\\\n"
+        t += "\\bottomrule\n\\end{tabular}\n"
+        write("tab_acc_%s.tex" % suffix, t)
+
+        # Share of the initial local sorts in the total time (%)
+        t = header(["Taille"], "l")
+        for n in sizes:
+            cells = [size_label(n)]
+            for th in threads:
+                r = get(v, p, n, th)
+                cells.append("%.0f" % (100 * r["t_local"] / r["t_hqs"]) if r and r["t_hqs"] > 0 else "--")
+            t += " & ".join(cells) + " \\\\\n"
+        t += "\\bottomrule\n\\end{tabular}\n"
+        write("tab_part_tri_%s.tex" % suffix, t)
+
+        # Data files for the plots
+        for n in sizes:
+            lines = ["threads t_hqs t_local s_qsort s_un eff"]
+            r1 = get(v, p, n, 1)
+            for th in threads:
+                r = get(v, p, n, th)
+                if r is None:
+                    continue
+                sq = qsort_ref[n] / r["t_hqs"]
+                s1 = r1["t_hqs"] / r["t_hqs"] if r1 else float("nan")
+                lines.append("%d %.6e %.6e %.4f %.4f %.4f" % (th, r["t_hqs"], r["t_local"], sq, s1, sq / th))
+            write("acc_%s_%s.dat" % (suffix, SIZE_NAME.get(n, str(n))), "\n".join(lines) + "\n")
+
+# Gain of the local lists: T(shared tables) / T(local lists), same pivot
+if "shared" in versions and "numa" in versions:
+    for p in pivots:
+        t = header(["Taille"], "l")
+        for n in sizes:
+            cells = [size_label(n)]
+            lines = ["threads gain"]
+            for th in threads:
+                a, b = get("shared", p, n, th), get("numa", p, n, th)
+                if a and b:
+                    g = a["t_hqs"] / b["t_hqs"]
+                    cells.append(fmt_ratio(g))
+                    lines.append("%d %.4f" % (th, g))
+                else:
+                    cells.append("--")
+            t += " & ".join(cells) + " \\\\\n"
+            write("gain_p%d_%s.dat" % (p, SIZE_NAME.get(n, str(n))), "\n".join(lines) + "\n")
+        t += "\\bottomrule\n\\end{tabular}\n"
+        write("tab_gain_numa_p%d.tex" % p, t)
+
+        t = header(["Taille"], "l")
+        for n in sizes:
+            cells = [size_label(n)]
+            for th in threads:
+                r = get("numa", p, n, th)
+                cells.append(str(r["realloc"]) if r else "--")
+            t += " & ".join(cells) + " \\\\\n"
+        t += "\\bottomrule\n\\end{tabular}\n"
+        write("tab_realloc_p%d.tex" % p, t)
+
+# Pivot choice: imbalance (max size / ideal size) and time, shared tables
+if len(pivots) == 2 and "shared" in versions:
+    big = [th for th in threads if th >= 4][-2:] or threads[-2:]
+    spec = "l" + "rr" * len(big) + "rr"
+    t = "\\begin{tabular}{%s}\n\\toprule\n" % spec
+    t += " & " + " & ".join("\\multicolumn{2}{c}{Déséquilibre, %d threads}" % th for th in big)
+    t += " & \\multicolumn{2}{c}{Temps (s), %d threads} \\\\\n" % big[0]
+    col = 2
+    for _ in big + [0]:
+        t += "\\cmidrule(lr){%d-%d}" % (col, col + 1)
+        col += 2
+    t += "\nTaille" + " & pivot 0 & pivot 1" * (len(big) + 1) + " \\\\\n\\midrule\n"
+    for n in sizes:
+        cells = [size_label(n)]
+        for th in big:
+            for p in pivots:
+                r = get("shared", p, n, th)
+                cells.append(fr("%.3f" % r["imbalance"]) if r else "--")
+        for p in pivots:
+            r = get("shared", p, n, big[0])
+            cells.append(fmt_time(r["t_hqs"]) if r else "--")
+        t += " & ".join(cells) + " \\\\\n"
+    t += "\\bottomrule\n\\end{tabular}\n"
+    write("tab_pivot.tex", t)
+
+# A few numbers for the text
+macros = ["%% Generated by analyse.py from %s" % os.path.basename(CSV_FILE)]
+for n in sizes:
+    if n in SIZE_NAME:
+        macros.append("\\newcommand{\\Tqsort%s}{%s}" % (SIZE_NAME[n], fmt_time(qsort_ref[n])))
+write("chiffres.tex", "\n".join(macros) + "\n")
+
+# Summary on the terminal
+print("Configurations: %d, runs: %d, files written in %s" % (len(best), len(rows), OUT_DIR))
+for v in versions:
+    for p in pivots:
+        for n in sizes:
+            line = "%-6s p%d n=%-9d" % (v, p, n)
+            for th in threads:
+                r = get(v, p, n, th)
+                if r:
+                    line += "  %2d:S=%5.2f" % (th, qsort_ref[n] / r["t_hqs"])
+            print(line)

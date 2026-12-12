@@ -1,0 +1,32 @@
+=== nt=1 ===
+        PE0: C[0][1023] = 366503002112.000000
+        PE0: C[512][512] = 281841223335936.000000
+        PE0: C[1023][0] = 562216956854272.000000
+        PE0: Total Gigaflops = 18.859577
+=== nt=4 ===
+        PE0: C[0][1023] = 366503002112.000000
+        PE0: C[512][512] = 281841223335936.000000
+        PE0: C[1023][0] = 562216956854272.000000
+        PE0: Total Gigaflops = 52.024757
+=== nt=5 ===
+        PE0: C[0][1023] = 366503002112.000000
+        PE0: C[512][512] = 281841223335936.000000
+        PE0: C[1023][0] = 562216956854272.000000
+        PE0: Total Gigaflops = 83.349205
+
+
+
+nt=1 rep=1 :    PE0: Total Gigaflops = 18.822050
+nt=1 rep=2 :    PE0: Total Gigaflops = 18.840342
+nt=2 rep=1 :    PE0: Total Gigaflops = 36.825912
+nt=2 rep=2 :    PE0: Total Gigaflops = 36.909031
+nt=4 rep=1 :    PE0: Total Gigaflops = 69.500145
+nt=4 rep=2 :    PE0: Total Gigaflops = 69.061569
+nt=8 rep=1 :    PE0: Total Gigaflops = 127.157326
+nt=8 rep=2 :    PE0: Total Gigaflops = 127.274399
+nt=16 rep=1 :   PE0: Total Gigaflops = 116.461372
+nt=16 rep=2 :   PE0: Total Gigaflops = 120.097038
+nt=32 rep=1 :   PE0: Total Gigaflops = 100.154495
+nt=32 rep=2 :   PE0: Total Gigaflops = 98.321442
+nt=64 rep=1 :   PE0: Total Gigaflops = 65.733078
+nt=64 rep=2 :   PE0: Total Gigaflops = 50.989620

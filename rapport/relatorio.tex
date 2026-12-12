@@ -1,0 +1,695 @@
+\documentclass{article}
+\usepackage{graphicx} % Required for inserting images
+\usepackage[a4paper, margin=2cm]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{adjustbox}
+\usepackage{listings}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usetikzlibrary{babel}
+\usepackage{subcaption}
+\usepackage{float} % option [H] des figures
+\pgfplotsset{
+  hpcone/.style={
+    width=\linewidth, height=6.2cm,
+    log basis y=10,
+    ymin=0.05, ymax=40,
+    ytick={0.1,0.5,1,2,5,10,20},
+    yticklabels={{0,1},{0,5},1,2,5,10,20},
+    symbolic x coords={k0 -O0,k0,k1,k2,k3,k4},
+    xtick=data, ylabel={Gflops (double précision)},
+    ymajorgrids, grid style={gray!25},
+    legend style={font=\scriptsize, at={(0.02,0.98)}, anchor=north west, cells={anchor=west}},
+    legend columns=3, every axis plot/.append style={thick, mark size=1.6pt},
+  },
+  hpcthreads/.style={
+    width=\linewidth, height=6.5cm,
+    log basis x=2,
+    xtick={1,2,4,8,16,32,64}, xticklabels={1,2,4,8,16,32,64},
+    xlabel={Nombre de threads},
+    grid=major, grid style={gray!25},
+    legend style={font=\scriptsize, at={(0.02,0.98)}, anchor=north west, cells={anchor=west}},
+    every axis plot/.append style={thick, mark size=1.6pt},
+  },
+}
+\definecolor{c1024}{RGB}{0,166,80}
+\definecolor{c2048}{RGB}{150,75,0}
+\definecolor{c4096}{RGB}{70,130,200}
+\definecolor{cblas}{RGB}{200,90,20}
+\lstset{language=C, basicstyle=\ttfamily\small, columns=fullflexible, frame=single, breaklines=true}
+
+\title{HPC-1N -- TP1\\[2pt]\large Parallélisation de boucles en mémoire partagée}
+\author{Anas Tariq \and Felipe Fazio}
+\date{Novembre 2026}
+
+\begin{document}
+
+\maketitle
+
+\tableofcontents
+
+\bigskip
+\noindent Toutes les mesures ont été faites sur un n\oe ud Kyle réservé en entier (\texttt{kyle05}). D'après le cours, ce n\oe ud contient 2 processeurs Intel Xeon Silver 4110 (\emph{Skylake}, 2,1 GHz, 11 Mo de cache) de 8 c\oe urs physiques chacun, et chaque c\oe ur physique porte 2 c\oe urs logiques (hyperthreading), soit 32 c\oe urs logiques. Chaque test a été lancé deux fois, ce qui donne une valeur min et une valeur max en Gflops.
+
+\setcounter{section}{1}
+\section{Performances mono-c\oe ur}
+
+\subsection{Mesures}
+
+Nous avons lancé \texttt{./MatrixProduct -k i -nt 1} pour chaque kernel, avec une taille de matrice de 1024, 2048 ou 4096 fixée dans \texttt{kernel.h}. La colonne « k0 -O0 » correspond au kernel naïf compilé sans optimisation. OpenBLAS (kernel 4) est précompilé : l'option de compilation ne change rien pour lui.
+
+\begin{table}[h]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{llcccccc}
+\toprule
+ & & \texttt{gcc -O0} & \multicolumn{4}{c}{\texttt{gcc -O3}} & précompilé \\
+\cmidrule(lr){3-3}\cmidrule(lr){4-7}\cmidrule(lr){8-8}
+Taille & Gflops & k0 naïf & k0 naïf & k1 TB & k2 TB+accu[] & k3 ikj & k4 OpenBLAS \\
+\midrule
+$1024\times1024$ & min & 0,154 & 1,00 & 1,22 & 4,85 & 4,78 & 18,82 \\
+                 & max & 0,165 & 1,03 & 1,23 & 4,96 & 4,79 & 18,85 \\
+\midrule
+$2048\times2048$ & min & 0,082 & 0,44 & 1,16 & 2,98 & 3,07 & 19,73 \\
+                 & max & 0,082 & 0,44 & 1,16 & 3,09 & 3,16 & 19,77 \\
+\midrule
+$4096\times4096$ & min & 0,070 & 0,35 & 1,16 & 2,67 & 2,88 & 19,92 \\
+                 & max & 0,070 & 0,35 & 1,16 & 2,67 & 2,91 & 20,07 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\caption{Performances (Gflops) sur un c\oe ur de Kyle, compilation en \texttt{-O3}.}
+\label{tab:mes-o3}
+\end{table}
+
+\begin{table}[h]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{llcccccc}
+\toprule
+ & & \texttt{gcc -O0} & \multicolumn{4}{c}{\texttt{gcc -Ofast}} & précompilé \\
+\cmidrule(lr){3-3}\cmidrule(lr){4-7}\cmidrule(lr){8-8}
+Taille & Gflops & k0 naïf & k0 naïf & k1 TB & k2 TB+accu[] & k3 ikj & k4 OpenBLAS \\
+\midrule
+$1024\times1024$ & min & 0,154 & 3,96 & 2,43 & 4,36 & 4,43 & 18,82 \\
+                 & max & 0,165 & 4,15 & 2,43 & 4,37 & 4,79 & 18,85 \\
+\midrule
+$2048\times2048$ & min & 0,082 & 2,69 & 2,08 & 2,99 & 3,01 & 19,73 \\
+                 & max & 0,082 & 2,72 & 2,08 & 3,03 & 3,04 & 19,77 \\
+\midrule
+$4096\times4096$ & min & 0,070 & 2,42 & 2,07 & 2,64 & 2,88 & 19,92 \\
+                 & max & 0,070 & 2,44 & 2,08 & 2,69 & 2,92 & 20,07 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\caption{Performances (Gflops) sur un c\oe ur de Kyle, compilation en \texttt{-Ofast}. Les colonnes k0 \texttt{-O0} et OpenBLAS reprennent les mesures du tableau~\ref{tab:mes-o3}.}
+\label{tab:mes-ofast}
+\end{table}
+
+La figure~\ref{fig:onecore} reprend ces mesures avec un axe vertical logarithmique, pour pouvoir placer sur le même graphique le kernel naïf en \texttt{-O0} (moins de 0,2 Gflops) et OpenBLAS (environ 20 Gflops).
+
+\begin{figure}[h]
+\centering
+\begin{subfigure}[t]{0.49\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[ymode=log, hpcone]
+\addplot[c4096, mark=*] coordinates {(k0 -O0,0.07) (k0,0.35) (k1,1.16) (k2,2.67) (k3,2.91) (k4,20.07)};
+\addplot[c4096, mark=*, dashed, forget plot] coordinates {(k0 -O0,0.07) (k0,0.35) (k1,1.16) (k2,2.67) (k3,2.88) (k4,19.92)};
+\addplot[c2048, mark=square*] coordinates {(k0 -O0,0.082) (k0,0.44) (k1,1.16) (k2,3.09) (k3,3.16) (k4,19.77)};
+\addplot[c2048, mark=square*, dashed, forget plot] coordinates {(k0 -O0,0.082) (k0,0.44) (k1,1.16) (k2,2.98) (k3,3.07) (k4,19.73)};
+\addplot[c1024, mark=triangle*] coordinates {(k0 -O0,0.165) (k0,1.03) (k1,1.23) (k2,4.96) (k3,4.79) (k4,18.85)};
+\addplot[c1024, mark=triangle*, dashed, forget plot] coordinates {(k0 -O0,0.154) (k0,1.00) (k1,1.22) (k2,4.85) (k3,4.78) (k4,18.82)};
+\legend{4096, 2048, 1024}
+\end{axis}
+\end{tikzpicture}
+\caption{Compilation en \texttt{-O3}.}
+\end{subfigure}
+\hfill
+\begin{subfigure}[t]{0.49\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[ymode=log, hpcone]
+\addplot[c4096, mark=*] coordinates {(k0 -O0,0.07) (k0,2.44) (k1,2.08) (k2,2.69) (k3,2.92) (k4,20.07)};
+\addplot[c4096, mark=*, dashed, forget plot] coordinates {(k0 -O0,0.07) (k0,2.42) (k1,2.07) (k2,2.64) (k3,2.88) (k4,19.92)};
+\addplot[c2048, mark=square*] coordinates {(k0 -O0,0.082) (k0,2.72) (k1,2.08) (k2,3.03) (k3,3.04) (k4,19.77)};
+\addplot[c2048, mark=square*, dashed, forget plot] coordinates {(k0 -O0,0.082) (k0,2.69) (k1,2.08) (k2,2.99) (k3,3.01) (k4,19.73)};
+\addplot[c1024, mark=triangle*] coordinates {(k0 -O0,0.165) (k0,4.15) (k1,2.43) (k2,4.37) (k3,4.79) (k4,18.85)};
+\addplot[c1024, mark=triangle*, dashed, forget plot] coordinates {(k0 -O0,0.154) (k0,3.96) (k1,2.43) (k2,4.36) (k3,4.43) (k4,18.82)};
+\legend{4096, 2048, 1024}
+\end{axis}
+\end{tikzpicture}
+\caption{Compilation en \texttt{-Ofast} (k0 -O0 et k4 identiques à gauche).}
+\end{subfigure}
+\caption{Performances sur un c\oe ur de Kyle selon le kernel et la taille des matrices (trait plein : max, tirets : min).}
+\label{fig:onecore}
+\end{figure}
+
+\subsection{Analyse}
+
+\paragraph{1. Meilleur kernel codé explicitement en \texttt{-O3}.}
+D'après le tableau~\ref{tab:mes-o3}, le kernel 2 (TB + accumulateurs) est le meilleur en 1024 avec 4,96 Gflops, juste devant le kernel 3 (4,79). En 2048 et en 4096, c'est le kernel 3 (\texttt{ikj}) qui l'emporte, avec 3,16 et 2,91 Gflops. Ces deux kernels restent à moins de 10\,\% l'un de l'autre et vont jusqu'à 8 fois plus vite que le kernel naïf.
+
+Toutes les performances baissent quand la taille augmente. Une matrice $1024\times1024$ de doubles occupe 8 Mo, contre 128 Mo en 4096, bien plus que les 11 Mo de cache du processeur. Une part bien plus faible des matrices tient alors en cache, et les données doivent être relues plus souvent en RAM. Le cours fait la même observation sur Kyle : les petites matrices tiennent en grande partie dans le cache et donnent de meilleures performances. Le kernel 3, qui ne parcourt que des lignes contiguës, supporte mieux cette hausse que le kernel 2.
+
+\paragraph{2. Comparaison \texttt{-O3} / \texttt{-Ofast}.}
+\texttt{-Ofast} revient à \texttt{-O3} plus \texttt{-ffast-math}, qui autorise le compilateur à s'écarter de la norme IEEE~754 et notamment à réassocier les opérations flottantes ($(a+b)+c$ peut devenir $a+(b+c)$). Le tableau~\ref{tab:ofast} donne le gain obtenu.
+
+\begin{table}[h]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{llcccc}
+\toprule
+Taille & Option & k0 naïf & k1 TB & k2 TB+accu[] & k3 ikj \\
+\midrule
+$1024$ & -O3    & 1,03 & 1,23 & 4,96 & 4,79 \\
+       & -Ofast & 4,15 & 2,43 & 4,37 & 4,79 \\
+       & gain   & $\times 4{,}0$ & $\times 2{,}0$ & $\times 0{,}88$ & $\times 1{,}00$ \\
+\midrule
+$2048$ & -O3    & 0,44 & 1,16 & 3,09 & 3,16 \\
+       & -Ofast & 2,72 & 2,08 & 3,03 & 3,04 \\
+       & gain   & $\times 6{,}2$ & $\times 1{,}8$ & $\times 0{,}98$ & $\times 0{,}96$ \\
+\midrule
+$4096$ & -O3    & 0,35 & 1,16 & 2,67 & 2,91 \\
+       & -Ofast & 2,44 & 2,08 & 2,69 & 2,92 \\
+       & gain   & $\times 7{,}0$ & $\times 1{,}8$ & $\times 1{,}01$ & $\times 1{,}00$ \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\caption{Gflops (max) en \texttt{-O3} et en \texttt{-Ofast}, et gain apporté par \texttt{-Ofast}.}
+\label{tab:ofast}
+\end{table}
+
+Sur les codes naïfs ou peu optimisés, le gain est important : $\times 4$ à $\times 7$ pour le kernel 0 et environ $\times 2$ pour le kernel 1. Leur boucle interne sur \texttt{k} est une réduction (\texttt{C[i][j] += A[i][k]*B[k][j]}). En \texttt{-O3}, l'ordre des additions doit être respecté, donc le compilateur ne peut ni vectoriser cette somme ni la découper en sommes partielles. Avec \texttt{-ffast-math}, il en a le droit : il utilise plusieurs accumulateurs SIMD et peut restructurer le nid de boucles. Le kernel 0 se rapproche alors du kernel \texttt{ikj} (4,15 contre 4,79 Gflops en 1024), tandis que le kernel 1 reste derrière les kernels 2 et 3.
+
+Sur les codes déjà optimisés (k2 et k3), \texttt{-Ofast} n'apporte rien de significatif : les écarts vont de $-12\,\%$ à $+1\,\%$, de l'ordre de la variabilité des mesures. Le kernel 2 fait déjà à la main la réassociation, avec ses 8 accumulateurs, et la boucle interne du kernel \texttt{ikj} n'a plus de réduction : ses itérations sont indépendantes et \texttt{-O3} la vectorise directement. \texttt{-Ofast} rattrape donc en partie un code mal écrit, mais il ne sert à rien sur un code bien structuré et fait perdre des garanties sur la précision des calculs. Mieux vaut optimiser le code source et rester en \texttt{-O3}.
+
+\paragraph{3. Améliorations apportées par les kernels les plus efficaces.}
+Le kernel 1 prépare le terrain. Dans le code naïf, \texttt{B[k][j]} est lu par colonne alors que les tableaux C sont rangés ligne par ligne : chaque accès saute \texttt{SIZE} doubles et charge une ligne de cache dont un seul double sur 8 sert. Avec la transposée \texttt{TB}, \texttt{A[i][k]} et \texttt{TB[j][k]} sont lus de façon contiguë. On profite ainsi de la localité spatiale, avec beaucoup moins de défauts de cache et de TLB.
+
+Le kernel 2 garde \texttt{TB} et déroule la boucle sur \texttt{k} d'un facteur 8 avec 8 accumulateurs indépendants. Le déroulage réduit le coût de contrôle de la boucle. Surtout, avec une seule variable de somme, chaque addition attend la précédente et la boucle est limitée par la latence de l'additionneur. Avec 8 sommes partielles, les additions se recouvrent dans le pipeline (parallélisme d'instructions) et indépendantes. Chaque itération contient alors 8 opérations identiques sur des indices successifs, que le compilateur peut vectoriser sur les unités SIMD (AVX) du c\oe ur ; le cours justifie le facteur 8 par la largeur des unités AVX récentes. Cette réassociation étant écrite explicitement, elle est légale en \texttt{-O3}. Les sommes restent dans des registres, \texttt{C[i][j]} n'est écrit qu'une fois, et une boucle de reste gère les tailles non multiples de 8.
+
+Le kernel 3 permute les boucles dans l'ordre \texttt{ikj}. \texttt{B[k][j]} et \texttt{C[i][j]} sont alors parcourus ligne par ligne, ce qui donne la même localité que le kernel 1 sans avoir à transposer $B$. \texttt{A[i][k]} est constant dans la boucle interne et reste dans un registre. Cette boucle (\texttt{C[i][j] += a * B[k][j]}) n'a plus de réduction : ses itérations sont indépendantes et accèdent à la mémoire avec un pas de 1, ce qui est le cas idéal pour la vectorisation automatique (SIMD, éventuellement FMA). La ligne \texttt{C[i][*]} est en outre réutilisée pour tous les \texttt{k} (localité temporelle). Le \texttt{Makefile} ajoute enfin \texttt{-funroll-loops}, qui déroule les boucles automatiquement, et \texttt{-Wvector-}\allowbreak\texttt{operation-performance}, qui signale les opérations que le compilateur n'a pas pu vectoriser. Le cours résume ces trois versions par un tableau des boucles internes possibles : sans changer le stockage des données, seule une boucle interne en \texttt{j} permet à la fois un bon usage du cache et la vectorisation.
+
+Malgré tout, ces kernels restent environ 7 fois plus lents qu'OpenBLAS (environ 20 Gflops). Nos kernels relisent chaque ligne de $A$ et chaque colonne de $B$ $N$ fois en mémoire, car le cache ne peut pas contenir une ligne ou une colonne entière. La bibliothèque applique en plus le \emph{cache blocking} (\emph{tiling}) vu en cours : elle découpe les matrices en tuiles de taille telle que $3 \times$ tuile $\leq$ cache, et réutilise au maximum chaque tuile tant qu'elle est en cache. Elle réorganise aussi les sous-matrices en mémoire (\emph{packing}) et utilise des micro-kernels très optimisés pour le processeur. C'est pour cela que ses performances ne baissent pas quand la taille augmente. Comme le conclut le cours, il faut utiliser une bibliothèque HPC optimisée quand elle existe, et n'optimiser soi-même le code source que dans le cas contraire.
+
+\paragraph{4. Accélérations pour des matrices $2048\times2048$.}
+Parmi les kernels 0 à 3 en \texttt{-O3}, le plus performant est le kernel 3, avec 3,07 à 3,16 Gflops. Par rapport au kernel 0 compilé en \texttt{-O0}, on obtient :
+\[
+S_{k3} = \frac{3{,}07}{0{,}082} \approx 37{,}4 \quad (38{,}5 \text{ avec la valeur max}), \qquad
+S_{k4} = \frac{19{,}73}{0{,}082} \approx 240{,}6 .
+\]
+Le tableau~\ref{tab:speedup} donne toutes les accélérations par rapport au kernel 0 en \texttt{-O0}.
+
+\begin{table}[h]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{lcccccc}
+\toprule
+ & Naïf & Naïf & Naïf & Meilleur code & Meilleur code & CBLAS \\
+Taille & -O0 & -O3 & -Ofast & -O3 & -Ofast & précompilé \\
+\midrule
+$2048\times2048$ & 1,0 & 5,4 & 33,2 & 37,4 & 37,1 & 240,6 \\
+$4096\times4096$ & 1,0 & 5,0 & 34,9 & 41,6 & 41,7 & 286,7 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\caption{Accélérations par rapport au kernel 0 compilé en \texttt{-O0} (un seul c\oe ur).}
+\label{tab:speedup}
+\end{table}
+
+La compilation en \texttt{-O3} accélère à elle seule le code naïf d'environ 5. La réécriture du code (accès contigus, vectorisation) multiplie encore par 7 à 8, soit environ 40 au total. \texttt{-Ofast} amène le code naïf presque au niveau du meilleur code (33 à 35 contre 37 à 42), sans améliorer ce dernier. OpenBLAS reste encore 6 à 7 fois plus rapide, avec une accélération de 240 à 290 sur un seul c\oe ur.
+
+\paragraph{5. La même optimisation est-elle la meilleure en \texttt{-O3} et en \texttt{-Ofast} ?}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lcc}
+\toprule
+Taille & Meilleur en -O3 & Meilleur en -Ofast \\
+\midrule
+$1024\times1024$ & k2 (4,96) & k3 (4,79) \\
+$2048\times2048$ & k3 (3,16) & k3 (3,04), k2 à égalité (3,03) \\
+$4096\times4096$ & k3 (2,91) & k3 (2,92) \\
+\bottomrule
+\end{tabular}
+\caption{Meilleur kernel parmi les kernels 0 à 3 (Gflops max).}
+\label{tab:best}
+\end{table}
+
+Pas toujours. En 2048 et 4096, la permutation \texttt{ikj} (kernel 3) est la meilleure dans les deux modes. En 1024, en revanche, le kernel 2 gagne en \texttt{-O3} mais perd en \texttt{-Ofast} (de 4,96 à 4,37 Gflops), où le kernel 3 passe devant. Le classement change aussi pour les kernels moins optimisés : en \texttt{-Ofast}, le kernel naïf dépasse le kernel 1 pour toutes les tailles (2,44 contre 2,08 Gflops en 4096), car le compilateur arrive à le vectoriser. Les kernels 2 et 3 restent cependant très proches, souvent à l'intérieur de la variabilité des mesures. Le kernel 3 est le plus régulier, meilleur ou presque dans tous les cas : c'est lui que nous parallélisons ensuite.
+
+\section{Parallélisation OpenMP du kernel 3 (\texttt{ikj})}
+
+Toute cette partie utilise des matrices $4096\times4096$ compilées en \texttt{-O3} et la commande \texttt{./MatrixProduct -k 3 -l x -nt n}, où \texttt{x} est la boucle parallélisée. Comme dans le fichier Excel, l'accélération est calculée par rapport au kernel 3 séquentiel (2,88 Gflops min, 2,91 max) : $S(n) = P(n)/P_{\text{séq}}$, et l'efficacité vaut $e(n) = S(n)/n$.
+
+\subsection{Boucle en \texttt{i}}
+
+\subsubsection*{Développement}
+
+Une seule directive suffit. Chaque thread calcule des lignes entières de $C$ et deux threads n'écrivent jamais dans la même ligne : il n'y a ni conflit d'écriture ni réduction. Les indices \texttt{k} et \texttt{j}, déclarés dans la boucle, sont privés.
+
+\begin{lstlisting}
+case 'i':
+  #pragma omp parallel for
+  for (int i = 0; i < SIZE; i++) {
+    for (int k = 0; k < SIZE; k++) {
+      for (int j = 0; j < SIZE; j++) {
+        C[i][j] += A[i][k] * B[k][j];
+      }
+    }
+  }
+  break;
+\end{lstlisting}
+
+Les trois valeurs affichées sont identiques avec 1 et 4 threads : \texttt{C[0][4095]} $= 93824978255872$, \texttt{C[2048][2048]} $= 288324178237456384$ et \texttt{C[4095][0]} $= 576273113772195840$.
+
+\subsubsection*{Mesures}
+
+\begin{table}[H]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{lccccccccccccc}
+\toprule
+Nb threads & 1 (séq.) & 2 & 4 & 8 & 12 & 15 & 16 & 17 & 24 & 31 & 32 & 33 & 64 \\
+\midrule
+Gflops min & 2,88 & 5,93 & 8,51 & 15,13 & 21,18 & 23,62 & 23,71 & 24,89 & 37,49 & 59,24 & 47,18 & 27,67 & 24,95 \\
+Gflops max & 2,91 & 6,15 & 8,84 & 15,23 & 21,26 & 23,83 & 23,81 & 25,32 & 37,83 & 60,99 & 47,30 & 31,05 & 28,64 \\
+\midrule
+$S$(min) & 1,00 & 2,06 & 2,95 & 5,25 & 7,35 & 8,20 & 8,23 & 8,64 & 13,02 & 20,57 & 16,38 & 9,61 & 8,66 \\
+$S$(max) & 1,00 & 2,11 & 3,04 & 5,23 & 7,31 & 8,19 & 8,18 & 8,70 & 13,00 & 20,96 & 16,25 & 10,67 & 9,84 \\
+\midrule
+$e$(min) \% & 100 & 103 & 74 & 66 & 61 & 55 & 51 & 51 & 54 & 66 & 51 & 29 & 14 \\
+$e$(max) \% & 100 & 106 & 76 & 65 & 61 & 55 & 51 & 51 & 54 & 68 & 51 & 32 & 15 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\caption{Kernel 3 avec la boucle en \texttt{i} parallélisée, matrices $4096\times4096$, n\oe ud Kyle.}
+\label{tab:ex31}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[t]{0.49\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[xmode=log, ymode=log, hpcthreads, log basis y=2,
+  ytick={2,4,8,16,32,64}, yticklabels={2,4,8,16,32,64},
+  ymin=2, ymax=80, ylabel={Gflops (double précision)}]
+\addplot[c4096, mark=*] coordinates {(1,2.91) (2,6.15) (4,8.84) (8,15.23) (12,21.26) (15,23.83) (16,23.81) (17,25.32) (24,37.83) (31,60.99) (32,47.30) (33,31.05) (64,28.64)};
+\addplot[c4096, mark=*, dashed] coordinates {(1,2.88) (2,5.93) (4,8.51) (8,15.13) (12,21.18) (15,23.62) (16,23.71) (17,24.89) (24,37.49) (31,59.24) (32,47.18) (33,27.67) (64,24.95)};
+\legend{Gflops max, Gflops min}
+\end{axis}
+\end{tikzpicture}
+\caption{Performance (axes logarithmiques).}
+\end{subfigure}
+\hfill
+\begin{subfigure}[t]{0.49\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[hpcthreads, xtick={1,8,16,24,32,48,64}, xticklabels={1,8,16,24,32,48,64}, xmin=0, xmax=66, ymin=0, ymax=34, ylabel={Accélération $S(n)$}, legend style={at={(0.98,0.98)}, anchor=north east}]
+\addplot[gray, dashed, domain=0:34, samples=2] {x};
+\addplot[c4096, mark=*] coordinates {(1,1) (2,2.11) (4,3.04) (8,5.23) (12,7.31) (15,8.19) (16,8.18) (17,8.70) (24,13.00) (31,20.96) (32,16.25) (33,10.67) (64,9.84)};
+\addplot[c4096, mark=*, dashed] coordinates {(1,1) (2,2.06) (4,2.95) (8,5.25) (12,7.35) (15,8.20) (16,8.23) (17,8.64) (24,13.02) (31,20.57) (32,16.38) (33,9.61) (64,8.66)};
+\legend{$S$ idéal, $S$(max), $S$(min)}
+\end{axis}
+\end{tikzpicture}
+\caption{Accélération par rapport au code séquentiel.}
+\end{subfigure}
+\caption{Kernel 3, boucle en \texttt{i} parallélisée (matrices $4096\times4096$, n\oe ud Kyle).}
+\label{fig:ex31}
+\end{figure}
+
+\subsubsection*{Analyse}
+
+\paragraph{C\oe urs physiques (1 à 16 threads).}
+La performance monte presque linéairement jusqu'à 12 threads (de 2,9 à 21,3 Gflops), puis plafonne vers 23,8 Gflops à 15 et 16 threads. L'accélération sur 2 threads ($S = 2{,}1$) dépasse légèrement l'idéal, ce qui reste dans la marge de mesure. L'efficacité descend ensuite à 75\,\% sur 4 threads, 65\,\% sur 8 et 51\,\% sur 16. Les c\oe urs physiques sont donc bien exploités au début : les threads écrivent dans des lignes différentes de $C$ et ne se synchronisent pas pendant le calcul. Le plafond vient de la mémoire. Sans découpage en tuiles, chaque thread relit toute la matrice $B$ (128 Mo, bien plus que les caches) pour chaque ligne de $C$. Comme l'indique le cours, le bus mémoire devient alors le goulot d'étranglement dès que plusieurs c\oe urs l'utilisent en même temps.
+
+\paragraph{C\oe urs logiques (17 à 32 threads).}
+La performance continue de monter, et même plus vite : de 25,3 Gflops sur 17 threads à 61,0 Gflops sur 31 threads, soit 2,5 fois le résultat sur 16 threads. Les c\oe urs logiques sont donc très efficaces ici. Le code \texttt{ikj} attend souvent ses données : pendant qu'un thread attend la mémoire, l'autre thread du même c\oe ur physique utilise les unités de calcul libres. L'hyperthreading masque ainsi une bonne partie de la latence mémoire.
+
+Le meilleur point est à 31 threads, nettement devant 32 (47,2 à 47,3 Gflops). À 32 threads, tous les c\oe urs logiques sont pris : le système et les autres processus doivent alors partager un c\oe ur avec l'un de nos threads, qui prend du retard. Comme les lignes sont réparties en parts égales et que la boucle se termine par une barrière, tous les threads attendent ce retardataire. À 31 threads, un c\oe ur logique reste libre pour le système.
+
+\paragraph{Plus de threads que de c\oe urs logiques (33 et 64 threads).}
+La performance chute : 27,7 à 31,1 Gflops sur 33 threads et 25,0 à 28,6 Gflops sur 64. Plusieurs threads doivent partager un même c\oe ur logique et s'exécutent à tour de rôle, avec des changements de contexte qui perturbent les caches. Avec 33 threads, deux threads se partagent un c\oe ur et avancent deux fois moins vite que les autres, qui les attendent à la barrière finale. Cette chute était prévisible : il n'y a plus de matériel supplémentaire à exploiter.
+
+\paragraph{Speedup mesuré et speedup idéal.}
+L'accélération suit l'idéal sur 2 threads, puis l'écart se creuse : $S = 8{,}2$ sur 16 threads, $S = 21{,}0$ au mieux sur 31 threads (efficacité de 68\,\%) et seulement $S = 9{,}8$ sur 64 threads. Les pertes sont donc importantes. Elles viennent du partage de la bande passante mémoire entre les c\oe urs, du partage des unités de calcul et des caches entre les deux c\oe urs logiques d'un c\oe ur physique, et au-delà de 32 threads, des changements de contexte.
+
+\subsection{Boucle en \texttt{k}}
+
+\subsubsection*{Développement}
+
+Pour un même \texttt{i}, tous les threads mettent à jour la même ligne \texttt{C[i][*]}, donc il faut une réduction. OpenMP n'accepte pas de réduction sur un tableau 2D, mais en C la ligne \texttt{C[i]} est un tableau 1D : nous déclarons donc la réduction sur la section \texttt{C[i][0:SIZE]}. Chaque thread accumule dans une copie privée de la ligne, et les copies sont additionnées à \texttt{C[i]} à la fin du \texttt{omp for}. Pour ne créer les threads qu'une seule fois, la région \texttt{parallel} est placée autour de la boucle \texttt{i} : tous les threads parcourent \texttt{i}, et le \texttt{omp for} répartit les itérations en \texttt{k}.
+
+\begin{lstlisting}
+case 'k':
+  #pragma omp parallel
+  {
+    for (int i = 0; i < SIZE; i++) {
+      #pragma omp for reduction(+:C[i][0:SIZE]) nowait
+      for (int k = 0; k < SIZE; k++) {
+        for (int j = 0; j < SIZE; j++) {
+          C[i][j] += A[i][k] * B[k][j];
+        }
+      }
+    }
+  }
+  break;
+\end{lstlisting}
+
+Le \texttt{nowait} est correct ici. La ligne \texttt{C[i+1]} est un tableau différent de \texttt{C[i]}, donc un thread peut commencer la ligne suivante sans attendre que les autres aient fini la ligne \texttt{i}. La réduction de chaque ligne est de toute façon terminée à la barrière implicite de fin de la région \texttt{parallel}, avant la mesure du temps. On évite ainsi 4096 barrières. Les trois valeurs affichées sont identiques avec 1 et 4 threads, avec et sans \texttt{nowait}.
+
+\subsubsection*{Mesures}
+
+Les valeurs ci-dessous sont celles de la version avec \texttt{nowait}. La figure~\ref{fig:ex32} les compare à la boucle \texttt{i}.
+
+\begin{table}[H]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{lccccccccccc}
+\toprule
+Nb threads & 1 (séq.) & 2 & 4 & 8 & 12 & 15 & 16 & 17 & 24 & 31 & 32 \\
+\midrule
+Gflops min & 2,88 & 3,12 & 11,79 & 18,90 & 28,86 & 36,48 & 39,85 & 30,94 & 41,95 & 39,69 & 39,26 \\
+Gflops max & 2,91 & 6,31 & 11,88 & 19,91 & 30,28 & 40,79 & 45,36 & 31,90 & 42,09 & 40,40 & 41,59 \\
+\midrule
+$S$(min) & 1,00 & 1,08 & 4,09 & 6,56 & 10,02 & 12,67 & 13,84 & 10,74 & 14,57 & 13,78 & 13,63 \\
+$S$(max) & 1,00 & 2,17 & 4,08 & 6,84 & 10,41 & 14,02 & 15,59 & 10,96 & 14,46 & 13,88 & 14,29 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\caption{Kernel 3 avec la boucle en \texttt{k} parallélisée (réduction sur la ligne \texttt{C[i]}, avec \texttt{nowait}), matrices $4096\times4096$, n\oe ud Kyle.}
+\label{tab:ex32}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[t]{0.49\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[xmode=log, ymode=log, hpcthreads, log basis y=2,
+  xtick={1,2,4,8,16,32}, xticklabels={1,2,4,8,16,32},
+  ytick={2,4,8,16,32,64}, yticklabels={2,4,8,16,32,64},
+  ymin=2, ymax=80, ylabel={Gflops (double précision)}]
+\addplot[c4096, mark=*] coordinates {(1,2.91) (2,6.15) (4,8.84) (8,15.23) (12,21.26) (15,23.83) (16,23.81) (17,25.32) (24,37.83) (31,60.99) (32,47.30)};
+\addplot[cblas, mark=square*] coordinates {(1,2.91) (2,6.31) (4,11.88) (8,19.91) (12,30.28) (15,40.79) (16,45.36) (17,31.90) (24,42.09) (31,40.40) (32,41.59)};
+\addplot[cblas, mark=square*, dashed, forget plot] coordinates {(1,2.88) (2,3.12) (4,11.79) (8,18.90) (12,28.86) (15,36.48) (16,39.85) (17,30.94) (24,41.95) (31,39.69) (32,39.26)};
+\legend{boucle \texttt{i} (max), boucle \texttt{k} (max)}
+\end{axis}
+\end{tikzpicture}
+\caption{Performance (tirets : boucle \texttt{k}, min).}
+\end{subfigure}
+\hfill
+\begin{subfigure}[t]{0.49\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[hpcthreads, xtick={1,8,16,24,32}, xticklabels={1,8,16,24,32}, xmin=0, xmax=34, ymin=0, ymax=34, ylabel={Accélération $S(n)$}]
+\addplot[gray, dashed, domain=0:34, samples=2] {x};
+\addplot[c4096, mark=*] coordinates {(1,1) (2,2.11) (4,3.04) (8,5.23) (12,7.31) (15,8.19) (16,8.18) (17,8.70) (24,13.00) (31,20.96) (32,16.25)};
+\addplot[cblas, mark=square*] coordinates {(1,1) (2,2.17) (4,4.08) (8,6.84) (12,10.41) (15,14.02) (16,15.59) (17,10.96) (24,14.46) (31,13.88) (32,14.29)};
+\legend{$S$ idéal, boucle \texttt{i}, boucle \texttt{k}}
+\end{axis}
+\end{tikzpicture}
+\caption{Accélération (max) par rapport au code séquentiel.}
+\end{subfigure}
+\caption{Kernel 3 : boucle \texttt{k} parallélisée comparée à la boucle \texttt{i} (matrices $4096\times4096$, n\oe ud Kyle).}
+\label{fig:ex32}
+\end{figure}
+
+\subsubsection*{Analyse}
+
+\paragraph{Plus ou moins performante que la boucle en \texttt{i} ?}
+Cela dépend du nombre de threads. Sur les c\oe urs physiques, la boucle \texttt{k} est plus rapide : 45,4 Gflops contre 23,8 sur 16 threads ($S = 15{,}6$ contre 8,2), et elle est aussi devant à 4, 8, 12 et 15 threads. Sur les c\oe urs logiques, elle ne progresse plus : elle retombe à 31,9 Gflops sur 17 threads puis reste vers 40--42 Gflops, alors que la boucle \texttt{i} monte jusqu'à 61,0 Gflops sur 31 threads. Au meilleur nombre de threads, la boucle \texttt{i} reste donc devant. Les mesures de la boucle \texttt{k} sont aussi plus irrégulières (3,1 et 6,3 Gflops pour les deux exécutions sur 2 threads, chute isolée à 17 threads).
+
+\paragraph{Est-ce normal ? Pourquoi ?}
+Que la boucle \texttt{i} gagne au final est normal. C'est la boucle la plus externe : chaque thread reçoit un gros bloc de travail et il n'y a aucune synchronisation pendant le calcul. La boucle \texttt{k} ajoute au contraire un coût à chaque ligne, 4096 fois : chaque thread initialise une copie privée de \texttt{C[i]} (32 Ko), puis les $n$ copies sont additionnées à la ligne partagée. Cette combinaison est en partie séquentielle et coûte d'autant plus cher qu'il y a de threads. Le \texttt{nowait} supprime les barrières, mais pas ce coût, ce qui explique que la boucle \texttt{k} ne profite pas de l'hyperthreading.
+
+L'avantage de la boucle \texttt{k} sur les c\oe urs physiques est plus surprenant. Le grain reste gros (environ 2 millions d'opérations par thread entre deux réductions sur 16 threads), donc le coût de la réduction reste modéré. Notre hypothèse est un effet de localité. Avec la répartition statique par défaut, chaque thread traite toujours les mêmes indices \texttt{k}, donc la même tranche de $B$ ($1/n$ de la matrice), et accumule dans une ligne privée qui tient dans ses caches. Avec la boucle \texttt{i}, chaque thread relit toute la matrice $B$ pour chaque ligne de $C$. Nous n'avons pas vérifié cette hypothèse en mesurant les défauts de cache.
+
+\subsection{Boucle en \texttt{j}}
+
+\subsubsection*{Développement}
+
+Les threads sont créés une seule fois, par un \texttt{\#pragma omp parallel} placé autour des boucles \texttt{i} et \texttt{k}. Tous les threads parcourent \texttt{i} et \texttt{k} (indices privés), et pour chaque couple $(i,k)$ un \texttt{\#pragma omp for} répartit les itérations en \texttt{j}. Chaque thread n'écrit que dans ses propres éléments \texttt{C[i][j]}, donc aucune réduction n'est nécessaire. La version avec \texttt{nowait}, utilisée dans la partie Optimisation, est compilée avec \texttt{-DNOWAIT} : nous avons ajouté \texttt{CFLAGS+= \$(EXTRA)} au \texttt{Makefile}, et \texttt{make EXTRA=-DNOWAIT EXECNAME=MatrixProduct\_nowait} produit un second exécutable.
+
+\begin{lstlisting}
+case 'j':
+  #pragma omp parallel
+  {
+    for (int i = 0; i < SIZE; i++) {
+      for (int k = 0; k < SIZE; k++) {
+#ifdef NOWAIT
+        #pragma omp for schedule(static) nowait
+#else
+        #pragma omp for schedule(static)
+#endif
+        for (int j = 0; j < SIZE; j++) {
+          C[i][j] += A[i][k] * B[k][j];
+        }
+      }
+    }
+  }
+  break;
+\end{lstlisting}
+
+Avec un \texttt{parallel for} directement sur la boucle \texttt{j} (une directive « orpheline », qui crée sa propre région parallèle à chaque exécution), les threads auraient été créés et détruits $\texttt{SIZE}^2 \approx 16{,}8$ millions de fois. Ici la région parallèle n'est ouverte qu'une fois, mais sans \texttt{nowait} chaque \texttt{omp for} se termine par une barrière implicite, soit $\texttt{SIZE}^2$ barrières. Les trois valeurs affichées sont identiques avec 1 et 4 threads, pour les deux versions.
+
+\subsubsection*{Mesures}
+
+Nous retrouvons bien les mesures déjà présentes dans le fichier Excel : 3,48 Gflops contre 3,41 sur 4 threads, et 4,07 contre 4,06 sur 8 threads.
+
+\begin{table}[H]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{llccccccc}
+\toprule
+Version & & 1 & 2 & 4 & 8 & 12 & 15 & 16 \\
+\midrule
+\texttt{omp for} & Gflops min & 1,89 & 2,83 & 3,43 & 4,05 & 3,14 & 3,09 & 3,31 \\
+                 & Gflops max & 1,92 & 2,94 & 3,48 & 4,07 & 3,17 & 3,09 & 3,38 \\
+                 & $S$(max)   & 0,66 & 1,01 & 1,20 & 1,40 & 1,09 & 1,06 & 1,16 \\
+\midrule
+\texttt{omp for nowait} & Gflops min & 2,52 & 4,90 & 8,17 & 11,43 & 9,58 & 9,74 & 9,42 \\
+                        & Gflops max & 2,54 & 4,93 & 8,62 & 11,78 & 9,70 & 10,16 & 9,94 \\
+                        & $S$(max)   & 0,87 & 1,69 & 2,96 & 4,05 & 3,33 & 3,49 & 3,42 \\
+\midrule
+\multicolumn{2}{l}{Gain du \texttt{nowait} (max)} & $\times$1,33 & $\times$1,68 & $\times$2,47 & $\times$2,89 & $\times$3,06 & $\times$3,29 & $\times$2,94 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\caption{Kernel 3 avec la boucle en \texttt{j} parallélisée, matrices $4096\times4096$, n\oe ud Kyle (Gflops ; accélération par rapport au code séquentiel à 2,91 Gflops).}
+\label{tab:ex33}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[t]{0.49\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[xmode=log, hpcthreads, xtick={1,2,4,8,16}, xticklabels={1,2,4,8,16}, xmin=0.9, xmax=18, ymin=0, ymax=13, ylabel={Gflops (double précision)}]
+\addplot[c4096, mark=*] coordinates {(1,1.92) (2,2.94) (4,3.48) (8,4.07) (12,3.17) (15,3.09) (16,3.38)};
+\addplot[c4096, mark=*, dashed, forget plot] coordinates {(1,1.89) (2,2.83) (4,3.43) (8,4.05) (12,3.14) (15,3.09) (16,3.31)};
+\addplot[cblas, mark=square*] coordinates {(1,2.54) (2,4.93) (4,8.62) (8,11.78) (12,9.70) (15,10.16) (16,9.94)};
+\addplot[cblas, mark=square*, dashed, forget plot] coordinates {(1,2.52) (2,4.90) (4,8.17) (8,11.43) (12,9.58) (15,9.74) (16,9.42)};
+\addplot[gray, densely dotted, thick, domain=0.9:18, samples=2] {2.91};
+\legend{\texttt{omp for}, \texttt{omp for nowait}, {séquentiel (2,91)}}
+\end{axis}
+\end{tikzpicture}
+\caption{Performance (trait plein : max, tirets : min).}
+\end{subfigure}
+\hfill
+\begin{subfigure}[t]{0.49\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[hpcthreads, xtick={1,2,4,8,12,16}, xticklabels={1,2,4,8,12,16}, xmin=0, xmax=17, ymin=0, ymax=17, ylabel={Accélération $S(n)$}]
+\addplot[gray, dashed, domain=0:17, samples=2] {x};
+\addplot[c4096, mark=*] coordinates {(1,0.66) (2,1.01) (4,1.20) (8,1.40) (12,1.09) (15,1.06) (16,1.16)};
+\addplot[cblas, mark=square*] coordinates {(1,0.87) (2,1.69) (4,2.96) (8,4.05) (12,3.33) (15,3.49) (16,3.42)};
+\legend{$S$ idéal, \texttt{omp for}, \texttt{omp for nowait}}
+\end{axis}
+\end{tikzpicture}
+\caption{Accélération (max) par rapport au code séquentiel.}
+\end{subfigure}
+\caption{Kernel 3, boucle en \texttt{j} parallélisée, avec et sans \texttt{nowait} (matrices $4096\times4096$, n\oe ud Kyle).}
+\label{fig:ex33}
+\end{figure}
+
+\subsubsection*{Analyse}
+
+\paragraph{Plus ou moins performante que la précédente ?}
+Nettement moins. Sans \texttt{nowait}, la boucle \texttt{j} atteint au mieux 4,07 Gflops sur 8 threads ($S = 1{,}4$), puis redescend. Sur 1 thread, elle est même plus lente que le code séquentiel (1,9 contre 2,91 Gflops). À nombre de threads égal, la boucle \texttt{k} va 3 à 13 fois plus vite (11,9, 19,9 et 45,4 Gflops sur 4, 8 et 16 threads, contre 3,5, 4,1 et 3,4).
+
+\paragraph{Pourquoi ?}
+C'est une question de grain et de synchronisations. La boucle \texttt{j} est la plus interne : chaque \texttt{omp for} ne compte que 4096 itérations, soit environ 8\,000 opérations, et à peine 1\,000 par thread sur 8 threads, c'est-à-dire quelques centaines de nanosecondes de calcul. Or chaque \texttt{omp for} est suivi d'une barrière, il y en a 16,8 millions, et une barrière entre plusieurs c\oe urs coûte de l'ordre de la microseconde. Le temps passe donc surtout à se synchroniser, et plus on ajoute de threads, moins chacun calcule entre deux barrières : c'est pourquoi la performance baisse après 8 threads. Même sur un seul thread, gérer 16,8 millions de \texttt{omp for} coûte un tiers du temps. Dans la boucle \texttt{k}, le travail n'est partagé qu'une fois par ligne, soit 4096 synchronisations avec beaucoup de calcul entre deux. Il vaut donc mieux paralléliser la boucle la plus externe possible.
+
+\subsubsection*{Optimisation}
+
+\paragraph{Où placer le \texttt{nowait} ?}
+Sur le \texttt{omp for} de la boucle \texttt{j} (\texttt{\#pragma omp for schedule(static) nowait}). C'est correct grâce à \texttt{schedule(static)} : avec un ordonnancement statique et le même nombre d'itérations, OpenMP garantit que chaque thread reçoit toujours la même tranche de colonnes \texttt{j}, quel que soit $(i,k)$. Un thread ne touche donc que ses propres \texttt{C[i][j]}, et la seule dépendance (\texttt{C[i][j]} mis à jour pour chaque \texttt{k}) reste à l'intérieur d'un même thread. Il peut passer au couple $(i,k)$ suivant sans attendre les autres. La barrière de fin de la région \texttt{parallel} garantit que tout est terminé avant la mesure du temps. Les trois valeurs de contrôle sont identiques avec et sans \texttt{nowait}, sur 1 et 4 threads ; les mesures sont dans le tableau~\ref{tab:ex33} et la figure~\ref{fig:ex33}.
+
+\paragraph{Explication du changement de performances.}
+Le \texttt{nowait} multiplie la performance par 1,3 sur 1 thread et par 2,5 à 3,3 à partir de 4 threads. Le meilleur résultat passe de 4,07 à 11,8 Gflops sur 8 threads ($S = 4{,}05$). Sans les 16,8 millions de barrières, les threads avancent chacun à leur rythme, et leurs petits écarts de vitesse (cache, interruptions du système) ne s'additionnent plus à chaque boucle. Il reste un coût par boucle, le calcul de la tranche de chaque thread, ce qui explique que la version \texttt{nowait} soit encore plus lente que le séquentiel sur 1 thread (2,54 contre 2,91 Gflops).
+
+L'accélération reste loin de l'idéal, et la performance retombe vers 10 Gflops entre 12 et 16 threads. Le grain reste très fin, et le calcul relit toute la matrice $B$ (128 Mo) pour chaque ligne \texttt{i}, si bien qu'il est limité par la bande passante mémoire. Au-delà de 8 threads, les threads se répartissent probablement sur les deux processeurs. Or le n\oe ud a une architecture NUMA : chaque banc mémoire est plus proche d'un processeur que de l'autre. Les matrices, initialisées par un seul thread, sont sans doute dans la mémoire d'un seul processeur, et l'autre processeur y accède à distance, plus lentement. Le cours recommande pour cela que chaque thread alloue (ou initialise) ses propres données, ce que ne fait pas notre code. Nous n'avons pas vérifié cet effet.
+
+\subsection{Bilan}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lccc}
+\toprule
+Boucle parallélisée & Meilleur nb de threads & Gflops (max) & Accélération $S$ \\
+\midrule
+\texttt{i} & \textbf{31} & \textbf{61,0} & \textbf{21,0} \\
+\texttt{k} (réduction, \texttt{nowait}) & 16 & 45,4 & 15,6 \\
+\texttt{j} (\texttt{nowait}) & 8 & 11,8 & 4,1 \\
+\texttt{j} (sans \texttt{nowait}) & 8 & 4,1 & 1,4 \\
+\midrule
+Séquentiel & 1 & 2,91 & 1,0 \\
+\bottomrule
+\end{tabular}
+\caption{Meilleure configuration de chaque parallélisation du kernel 3 (matrices $4096\times4096$, \texttt{-O3}).}
+\label{tab:bilan3}
+\end{table}
+
+\paragraph{Stratégie la plus efficace.}
+La parallélisation de la boucle \texttt{i}, la plus externe : 61,0 Gflops, soit $S = 21$. C'est 1,3 fois mieux que la boucle \texttt{k} et 5 fois mieux que la boucle \texttt{j} avec \texttt{nowait}. C'est aussi la plus simple à écrire, avec une seule directive.
+
+\paragraph{Nombre optimal de threads.}
+31 threads : 59,2 à 61,0 Gflops, contre 47,2 à 47,3 Gflops sur 32 threads et 23,8 sur 16. Au-delà de 32 threads, la performance retombe entre 25 et 31 Gflops.
+
+\paragraph{Cette configuration est-elle logique ?}
+Oui. Paralléliser la boucle externe donne le plus gros grain : chaque thread calcule des lignes entières de $C$ sans rien partager en écriture, avec une seule barrière à la fin. Plus la boucle parallélisée est interne, plus il y a de synchronisations (4096 réductions pour \texttt{k}, 16,8 millions de barrières pour \texttt{j} sans \texttt{nowait}) et plus la performance baisse. Utiliser les c\oe urs logiques est rentable pour ce code limité par la mémoire, puisqu'un thread peut calculer pendant que l'autre attend ses données. C'est exactement la règle du cours : pour un code d'intensité arithmétique moyenne (rapport entre le nombre d'opérations et le nombre d'accès mémoire), qui laisse souvent les unités de calcul inutilisées, il faut déployer un thread par c\oe ur logique. Enfin, laisser un c\oe ur logique au système évite qu'un de nos threads soit interrompu et retarde tous les autres à la barrière. L'efficacité reste toutefois de 68\,\% seulement, et OpenBLAS fait beaucoup mieux, comme le montre la partie suivante.
+
+\section{Parallélisation de l'appel à OpenBLAS (kernel 4)}
+
+\subsection{Développement}
+
+Le kernel 4 fait un seul appel à \texttt{cblas\_dgemm} : il n'y a pas de boucle sur laquelle placer un \texttt{omp for}. Nous ouvrons donc une région parallèle dans laquelle chaque thread calcule sa tranche de lignes de $C$ à partir de son indice (\texttt{omp\_get\_thread\_num()}) et du nombre de threads (\texttt{omp\_get\_num\_threads()}). Il appelle ensuite \texttt{cblas\_dgemm} sur \texttt{NbLines} lignes de $A$ et de $C$ à partir de \texttt{FirstLine}, avec la totalité de $B$. OpenBLAS est limité à un thread (\texttt{OPENBLAS\_NUM\_THREADS=1}) pour que seul OpenMP crée des threads.
+
+\begin{lstlisting}
+case 4:
+  #pragma omp parallel
+  {
+   int nt = omp_get_num_threads();      // Nb of threads of the region
+   int t  = omp_get_thread_num();       // Thread index (0 .. nt-1)
+   int q  = SIZE / nt;                  // Base nb of lines per thread
+   int r  = SIZE % nt;                  // The r first threads get 1 more line
+
+   int NbLines   = q + (t < r ? 1 : 0);
+   int FirstLine = t*q + (t < r ? t : r);
+
+   if (NbLines > 0)
+     cblas_dgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans,
+                 NbLines, SIZE, SIZE,
+                 1.0, &A[FirstLine][0], SIZE,
+                 &B[0][0], SIZE,
+                 0.0, &C[FirstLine][0], SIZE);
+  }
+  break;
+\end{lstlisting}
+
+Avec $q = \lfloor \texttt{SIZE}/n \rfloor$ et $r = \texttt{SIZE} \bmod n$, les $r$ premiers threads traitent $q+1$ lignes et les autres $q$. Deux threads diffèrent donc d'au plus une ligne, pour toute taille et tout nombre de threads. Par exemple, pour $\texttt{SIZE}=4099$ et 5 threads, on obtient 820, 820, 820, 820 et 819 lignes. S'il y a plus de threads que de lignes, les threads en trop ont $\texttt{NbLines}=0$ et n'appellent pas la bibliothèque. Les tranches de $C$ sont disjointes et $A$ et $B$ sont seulement lues : aucune réduction ni section critique n'est nécessaire. La formule du cours ($\texttt{inf} = N/n_t \times \text{rang}$, $\texttt{sup} = N/n_t \times (\text{rang}+1)$) ne suffisait pas : quand \texttt{SIZE} n'est pas divisible par le nombre de threads, elle oublie les $\texttt{SIZE} \bmod n$ dernières lignes. Le cours rappelle aussi que la fonction appelée en parallèle doit être ré-entrante. C'est le cas de \texttt{cblas\_dgemm}, qui ne travaille que sur les tableaux passés en paramètres.
+
+Les trois valeurs affichées sont identiques sur 1, 4 et 5 threads (tableau~\ref{tab:ex4-verif}). Le cas à 5 threads vérifie la répartition quand 4096 n'est pas divisible par le nombre de threads.
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lccc}
+\toprule
+ & 1 thread & 4 threads & 5 threads \\
+\midrule
+\texttt{C[0][4095]}    & 93824978255872 & 93824978255872 & 93824978255872 \\
+\texttt{C[2048][2048]} & 288324178237456384 & 288324178237456384 & 288324178237456384 \\
+\texttt{C[4095][0]}    & 576273113772195840 & 576273113772195840 & 576273113772195840 \\
+\bottomrule
+\end{tabular}
+\caption{Valeurs de contrôle affichées par le programme (kernel 4).}
+\label{tab:ex4-verif}
+\end{table}
+
+\subsection{Mesures}
+
+Commande \texttt{./MatrixProduct -k 4 -nt n}, matrices $4096\times4096$, \texttt{-O3}. Ici l'accélération est calculée par rapport au kernel 4 sur 1 thread : $S(n) = P(n)/P(1)$ et $e(n) = S(n)/n$.
+
+\begin{table}[H]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{lccccccc}
+\toprule
+Nb threads & 1 & 2 & 4 & 8 & 16 & 32 & 64 \\
+\midrule
+Gflops min & 20,08 & 37,90 & 74,34 & 154,27 & 289,15 & 272,53 & 158,12 \\
+Gflops max & 20,09 & 37,92 & 74,64 & 155,04 & 289,81 & 277,44 & 213,01 \\
+\midrule
+$S$(min)   & 1,00 & 1,90 & 3,73 & 7,74 & 14,52 & 13,68 & 7,94 \\
+$S$(max)   & 1,00 & 1,89 & 3,72 & 7,72 & 14,44 & 13,82 & 10,61 \\
+\midrule
+$e$(min) \% & 100 & 95,1 & 93,3 & 96,8 & 90,7 & 42,8 & 12,4 \\
+$e$(max) \% & 100 & 94,5 & 93,0 & 96,6 & 90,2 & 43,2 & 16,6 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\caption{Kernel 4 (OpenBLAS) parallélisé avec OpenMP, matrices $4096\times4096$, n\oe ud Kyle.}
+\label{tab:ex4}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[t]{0.49\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[xmode=log, ymode=log, hpcthreads, log basis y=2,
+  ytick={16,32,64,128,256,512}, yticklabels={16,32,64,128,256,512},
+  ymin=14, ymax=512, ylabel={Gflops (double précision)}]
+\addplot[cblas, mark=*] coordinates {(1,20.09) (2,37.92) (4,74.64) (8,155.04) (16,289.81) (32,277.44) (64,213.01)};
+\addplot[cblas, mark=*, dashed] coordinates {(1,20.08) (2,37.90) (4,74.34) (8,154.27) (16,289.15) (32,272.53) (64,158.12)};
+\legend{Gflops max, Gflops min}
+\end{axis}
+\end{tikzpicture}
+\caption{Performance (axes logarithmiques).}
+\end{subfigure}
+\hfill
+\begin{subfigure}[t]{0.49\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[hpcthreads, xtick={1,8,16,24,32,48,64}, xticklabels={1,8,16,24,32,48,64}, xmin=0, xmax=66, ymin=0, legend style={at={(0.98,0.02)}, anchor=south east}, ymax=20, ylabel={Accélération $S(n)$}]
+\addplot[gray, dashed, domain=1:20, samples=2] {x};
+\addplot[cblas, mark=*] coordinates {(1,1) (2,1.89) (4,3.72) (8,7.72) (16,14.43) (32,13.81) (64,10.60)};
+\addplot[cblas, mark=*, dashed] coordinates {(1,1) (2,1.89) (4,3.70) (8,7.68) (16,14.40) (32,13.57) (64,7.87)};
+\legend{$S$ idéal, $S$(max), $S$(min)}
+\end{axis}
+\end{tikzpicture}
+\caption{Accélération par rapport à 1 thread.}
+\end{subfigure}
+\caption{Kernel 4 (OpenBLAS) parallélisé avec OpenMP, matrices $4096\times4096$, n\oe ud Kyle.}
+\label{fig:ex4}
+\end{figure}
+
+\subsection{Analyse}
+
+\paragraph{Comparaison avec les courbes précédentes.}
+Sur les c\oe urs physiques, la performance du kernel 4 croît presque linéairement, de 20,1 à 289,8 Gflops. L'accélération atteint 14,4 sur 16 threads et l'efficacité reste entre 90 et 96\,\%. À 32 threads, elle stagne et baisse même un peu (273 à 277 Gflops, efficacité de 43\,\%) : l'hyperthreading n'apporte rien. À 64 threads, elle chute à 158--213 Gflops et varie beaucoup d'une exécution à l'autre, car deux threads se partagent chaque c\oe ur logique et le plus retardé fixe le temps total.
+
+Le kernel 3 a un comportement opposé. Pour sa meilleure version (boucle \texttt{i}), l'efficacité tombe à 51\,\% dès 16 threads, puis la performance remonte sur les c\oe urs logiques jusqu'à 61,0 Gflops sur 31 threads. Le kernel 4 colle presque à l'idéal jusqu'à 16 threads, puis ne gagne plus rien avec l'hyperthreading.
+
+\paragraph{Le kernel 4 donne-t-il les meilleures performances et les meilleures accélérations ?}
+Les meilleures performances, oui : environ 290 Gflops sur 16 threads, soit 100 fois le kernel 3 séquentiel et 4,8 fois la meilleure version parallèle du kernel 3 (61,0 Gflops). Même sur un seul thread (20 Gflops), il dépasse le kernel 3 sur 4 threads.
+
+Les meilleures accélérations, pas tout à fait. Sur 16 threads, son efficacité (90\,\%) est la meilleure, loin devant la boucle \texttt{i} (51\,\%) et comparable à la boucle \texttt{k} ($S = 15{,}6$). Mais son accélération maximale (14,4) reste inférieure à celle de la boucle \texttt{i} ($S = 21$ sur 31 threads). Les deux ne partent pas de la même référence : le kernel 4 accélère un code séquentiel déjà très rapide (20 Gflops), alors que le kernel 3 part de 2,91 Gflops et garde beaucoup de marge, que l'hyperthreading récupère en partie. Le nombre optimal de threads pour le kernel 4 est 16, un par c\oe ur physique.
+
+\paragraph{Pourquoi ?}
+OpenBLAS est limité par la puissance de calcul et non par la mémoire. Le produit de matrices fait $2N^3$ opérations sur $3N^2$ données, et la bibliothèque découpe le calcul en tuiles qui tiennent dans les caches (\emph{cache blocking}), de sorte que chaque donnée chargée sert de nombreuses fois : son intensité arithmétique est élevée. Chaque thread travaille surtout dans les caches de son c\oe ur, et ajouter un c\oe ur ajoute presque autant de puissance de calcul. Le kernel 3 fait au contraire une multiplication et une addition par élément de $B$ lu : il est limité par la bande passante mémoire et a besoin de l'hyperthreading pour masquer les attentes.
+
+La parallélisation elle-même ne coûte presque rien. Chaque thread calcule une tranche disjointe de $C$ en un seul appel, sans synchronisation ni écriture partagée, avec des tranches équilibrées à une ligne près. La seule synchronisation est la barrière finale, négligeable devant environ $10^{11}$ opérations. Passer de 8 à 16 threads double presque la performance (154 à 290 Gflops), car on utilise alors les deux processeurs avec leurs caches et leurs contrôleurs mémoire.
+
+L'hyperthreading est inutile ici, car les micro-kernels d'OpenBLAS occupent déjà presque toutes les unités vectorielles (FMA) d'un c\oe ur. Deux threads logiques sur le même c\oe ur se disputent ces unités et les caches L1 et L2, d'où la légère perte à 32 threads. Les 4 à 10\,\% de pertes restantes en dessous de 16 threads viennent probablement du partage de la bande passante mémoire et du cache L3 entre les c\oe urs d'un processeur, et peut-être d'une baisse de fréquence quand plus de c\oe urs sont actifs.
+
+La meilleure configuration est donc le kernel 4 sur 16 threads, un par c\oe ur physique. C'est la règle du cours pour un code d'intensité arithmétique élevée comme un noyau BLAS : ses calculs sur des données en cache ou en registres occupent entièrement le c\oe ur physique, il faut donc déployer un thread par c\oe ur physique. Le cours montrait déjà la même chose sur un autre Xeon : la meilleure configuration était de 2 threads par c\oe ur pour le code optimisé à la main, et d'un thread par c\oe ur pour OpenBLAS, comme dans nos mesures.
+
+\end{document}

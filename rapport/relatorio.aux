@@ -1,0 +1,71 @@
+\relax 
+\providecommand \babel@aux [2]{\global \let \babel@toc \@gobbletwo }
+\@nameuse{bbl@beforestart}
+\catcode `:\active 
+\catcode `;\active 
+\catcode `!\active 
+\catcode `?\active 
+\providecommand \oddpage@label [2]{}
+\babel@aux{french}{}
+\@writefile{toc}{\contentsline {section}{\numberline {2}Performances mono-c\oe ur}{1}{}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces Performances (Gflops) sur un c\oe ur de Kyle, compilation en \texttt  {-O3}.}}{1}{}\protected@file@percent }
+\providecommand*\caption@xref[2]{\@setref\relax\@undefined{#1}}
+\newlabel{tab:mes-o3}{{1}{1}{}{table.1}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Performances (Gflops) sur un c\oe ur de Kyle, compilation en \texttt  {-Ofast}. Les colonnes k0 \texttt  {-O0} et OpenBLAS reprennent les mesures du tableau~\ref {tab:mes-o3}.}}{1}{}\protected@file@percent }
+\newlabel{tab:mes-ofast}{{2}{1}{}{table.2}{}}
+\@writefile{toc}{\contentsline {paragraph}{1. Meilleur kernel codé explicitement en \texttt  {-O3}.}{1}{}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces Performances sur un c\oe ur de Kyle selon le kernel et la taille des matrices (trait plein : max, tirets : min).}}{2}{}\protected@file@percent }
+\newlabel{fig:onecore}{{1}{2}{}{figure.1}{}}
+\@writefile{toc}{\contentsline {paragraph}{2. Comparaison \texttt  {-O3} / \texttt  {-Ofast}.}{2}{}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {3}{\ignorespaces Gflops (max) en \texttt  {-O3} et en \texttt  {-Ofast}, et gain apporté par \texttt  {-Ofast}.}}{2}{}\protected@file@percent }
+\newlabel{tab:ofast}{{3}{2}{}{table.3}{}}
+\@writefile{toc}{\contentsline {paragraph}{3. Améliorations apportées par les kernels les plus efficaces.}{2}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{4. Accélérations pour des matrices $2048\times 2048$.}{3}{}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {4}{\ignorespaces Accélérations par rapport au kernel 0 compilé en \texttt  {-O0} (un seul c\oe ur).}}{3}{}\protected@file@percent }
+\newlabel{tab:speedup}{{4}{3}{}{table.4}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {5}{\ignorespaces Meilleur kernel parmi les kernels 0 à 3 (Gflops max).}}{3}{}\protected@file@percent }
+\newlabel{tab:best}{{5}{3}{}{table.5}{}}
+\@writefile{toc}{\contentsline {paragraph}{5. La même optimisation est-elle la meilleure en \texttt  {-O3} et en \texttt  {-Ofast} ?}{3}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {3}Parallélisation OpenMP du kernel 3 (\texttt  {ikj})}{3}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}Boucle en \texttt  {i}}{4}{}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {6}{\ignorespaces Kernel 3 avec la boucle en \texttt  {i} parallélisée, matrices $4096\times 4096$, n\oe ud Kyle.}}{4}{}\protected@file@percent }
+\newlabel{tab:ex31}{{6}{4}{}{table.6}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Kernel 3, boucle en \texttt  {i} parallélisée (matrices $4096\times 4096$, n\oe ud Kyle).}}{4}{}\protected@file@percent }
+\newlabel{fig:ex31}{{2}{4}{}{figure.2}{}}
+\@writefile{toc}{\contentsline {paragraph}{C\oe urs physiques (1 à 16 threads).}{4}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{C\oe urs logiques (17 à 32 threads).}{5}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Plus de threads que de c\oe urs logiques (33 et 64 threads).}{5}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Speedup mesuré et speedup idéal.}{5}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}Boucle en \texttt  {k}}{5}{}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {7}{\ignorespaces Kernel 3 avec la boucle en \texttt  {k} parallélisée (réduction sur la ligne \texttt  {C[i]}, avec \texttt  {nowait}), matrices $4096\times 4096$, n\oe ud Kyle.}}{6}{}\protected@file@percent }
+\newlabel{tab:ex32}{{7}{6}{}{table.7}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Kernel 3 : boucle \texttt  {k} parallélisée comparée à la boucle \texttt  {i} (matrices $4096\times 4096$, n\oe ud Kyle).}}{6}{}\protected@file@percent }
+\newlabel{fig:ex32}{{3}{6}{}{figure.3}{}}
+\@writefile{toc}{\contentsline {paragraph}{Plus ou moins performante que la boucle en \texttt  {i} ?}{6}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Est-ce normal ? Pourquoi ?}{6}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3}Boucle en \texttt  {j}}{6}{}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {8}{\ignorespaces Kernel 3 avec la boucle en \texttt  {j} parallélisée, matrices $4096\times 4096$, n\oe ud Kyle (Gflops ; accélération par rapport au code séquentiel à 2,91 Gflops).}}{7}{}\protected@file@percent }
+\newlabel{tab:ex33}{{8}{7}{}{table.8}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces Kernel 3, boucle en \texttt  {j} parallélisée, avec et sans \texttt  {nowait} (matrices $4096\times 4096$, n\oe ud Kyle).}}{7}{}\protected@file@percent }
+\newlabel{fig:ex33}{{4}{7}{}{figure.4}{}}
+\@writefile{toc}{\contentsline {paragraph}{Plus ou moins performante que la précédente ?}{8}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Pourquoi ?}{8}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Où placer le \texttt  {nowait} ?}{8}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Explication du changement de performances.}{8}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.4}Bilan}{8}{}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {9}{\ignorespaces Meilleure configuration de chaque parallélisation du kernel 3 (matrices $4096\times 4096$, \texttt  {-O3}).}}{8}{}\protected@file@percent }
+\newlabel{tab:bilan3}{{9}{8}{}{table.9}{}}
+\@writefile{toc}{\contentsline {paragraph}{Stratégie la plus efficace.}{8}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Nombre optimal de threads.}{8}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Cette configuration est-elle logique ?}{9}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {4}Parallélisation de l'appel à OpenBLAS (kernel 4)}{9}{}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {10}{\ignorespaces Valeurs de contrôle affichées par le programme (kernel 4).}}{9}{}\protected@file@percent }
+\newlabel{tab:ex4-verif}{{10}{9}{}{table.10}{}}
+\@writefile{toc}{\contentsline {paragraph}{Comparaison avec les courbes précédentes.}{9}{}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {11}{\ignorespaces Kernel 4 (OpenBLAS) parallélisé avec OpenMP, matrices $4096\times 4096$, n\oe ud Kyle.}}{10}{}\protected@file@percent }
+\newlabel{tab:ex4}{{11}{10}{}{table.11}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces Kernel 4 (OpenBLAS) parallélisé avec OpenMP, matrices $4096\times 4096$, n\oe ud Kyle.}}{10}{}\protected@file@percent }
+\newlabel{fig:ex4}{{5}{10}{}{figure.5}{}}
+\@writefile{toc}{\contentsline {paragraph}{Le kernel 4 donne-t-il les meilleures performances et les meilleures accélérations ?}{10}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Pourquoi ?}{10}{}\protected@file@percent }
+\gdef \@abspage@last{11}
