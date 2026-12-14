@@ -1,5 +1,5 @@
 #!/bin/bash
-# TP2-3 - Verification and measurement campaign of the hyper-quicksort (2.6 and 3)
+# TP2-3 - Verification and measurement campaign of the hyper-quicksort (2.6)
 # Usage (on a reserved Kyle node, in the HPC1N-TP2 folder):
 #   bash run_campagne.sh          -> verification + all measurements
 #   bash run_campagne.sh verif    -> verification only
@@ -8,14 +8,15 @@
 #   resultats_campagne.csv : one line per run, read by analyse.py
 
 THREADS="1 2 4 8 16 32"
-SIZES="100000 1000000 10000000 100000000"
+SIZES="10000000 100000000 200000000 400000000"   # 10M, 100M, 200M, 400M values
 RUNS=3                       # Runs of the parallel sort for each configuration
 
 OUT=resultats_campagne.txt
 CSV=resultats_campagne.csv
 
-# One thread per physical core, threads 0..7 on the 1st processor and 8..15 on
-# the 2nd one. With 32 threads, 2 threads per physical core (hyperthreading).
+# One OpenMP place per physical core. The code asks for proc_bind(close): thread
+# i goes to place i, and with 32 threads 2 threads share each physical core
+# (hyperthreading). OMP_PROC_BIND=close gives the same policy to the whole run.
 export OMP_PLACES=cores
 export OMP_PROC_BIND=close
 export OMP_DYNAMIC=false
@@ -45,13 +46,10 @@ OMP_DISPLAY_AFFINITY=TRUE ./hqs -t 16 2>&1 | grep -i -E "thread|affinity" | tee 
 echo
 echo "### Verification: 16 threads x 32 values, lists printed" | tee -a $OUT
 ./hqs -t 16 -v | tee -a $OUT
-./hqs_numa -t 16 -v | tee -a $OUT
-for exe in hqs hqs_numa; do
-  for p in 0 1; do
-    for t in 1 2 4 8 16 32; do
-      ./$exe -t $t -n 1000003 -p $p | grep -q "Verification: OK" \
-        || { echo "ERREUR: $exe -t $t -p $p" | tee -a $OUT; exit 1; }
-    done
+for p in 0 1; do
+  for t in 1 2 4 8 16 32; do
+    ./hqs -t $t -n 1000003 -p $p | grep -q "Verification: OK" \
+      || { echo "ERREUR: hqs -t $t -p $p" | tee -a $OUT; exit 1; }
   done
 done
 echo "Verification OK for 1 to 32 threads (1000003 values, pivots 0 and 1)" | tee -a $OUT
@@ -60,17 +58,15 @@ echo "Verification OK for 1 to 32 threads (1000003 values, pivots 0 and 1)" | te
 
 echo
 echo "### Measurements" | tee -a $OUT
-echo "version;pivot;n;threads;run;t_qsort;t_local;t_hqs;imbalance;ok;realloc" > $CSV
+echo "version;pivot;n;threads;run;t_qsort;t_local;t_hqs;imbalance;ok;realloc;t_region" > $CSV
 for n in $SIZES; do
-  for exe in hqs hqs_numa; do
-    for p in 0 1; do
-      for t in $THREADS; do
-        echo "=== $exe -n $n -t $t -p $p ===" | tee -a $OUT
-        ./$exe -n $n -t $t -p $p -r $RUNS > tmp_run.txt
-        cat tmp_run.txt >> $OUT
-        grep "^CSV;" tmp_run.txt | sed 's/^CSV;//' >> $CSV
-        grep -E "^Run|^Best" tmp_run.txt
-      done
+  for p in 0 1; do
+    for t in $THREADS; do
+      echo "=== hqs -n $n -t $t -p $p ===" | tee -a $OUT
+      ./hqs -n $n -t $t -p $p -r $RUNS > tmp_run.txt
+      cat tmp_run.txt >> $OUT
+      grep "^CSV;" tmp_run.txt | sed 's/^CSV;//' >> $CSV
+      grep -E "^Places|^Run|^Best|^Verification" tmp_run.txt
     done
   done
 done

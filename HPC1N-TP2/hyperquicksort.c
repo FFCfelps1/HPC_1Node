@@ -1,21 +1,3 @@
-/*********************************************************************************/
-/* HPC-1N TP2-3 - Hyper-quicksort on a hypercube of 2^d OpenMP threads           */
-/* 1st approach: 2 shared data tables allocated by the main thread (2.2) and     */
-/*               2 shared metadata tables (2.3)                                  */
-/*                                                                               */
-/* Compile: gcc -O3 -Wall -fopenmp -o hqs hyperquicksort.c                       */
-/* Run:     ./hqs [-t nbThreads] [-n nbValues] [-p pivot] [-r nbRuns]            */
-/*                [-s seed] [-v]                                                 */
-/*   -t : nb of threads, power of 2 between 1 and 64 (default 16)                */
-/*   -n : total nb of values (default 32 x nbThreads)                            */
-/*   -p : pivot choice, 0 = median of the 1st non-empty list of the sub-cube     */
-/*        (course version, default), 1 = median of the medians of all the lists  */
-/*        of the sub-cube                                                        */
-/*   -r : nb of runs of the parallel sort on the same data (default 1)           */
-/*   -s : seed of the random generator (default 42)                              */
-/*   -v : print the lists of each thread (use it with small lists only)          */
-/*********************************************************************************/ 
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -50,6 +32,7 @@ int NbTh      = DEFAULT_TH;  // Nb of threads = nb of nodes of the hypercube
 int Dim       = 4;           // Dimension of the hypercube: NbTh = 2^Dim
 int PivotMode = 0;           // See ChoosePivot()
 int ThreadsOk = 1;           // 0 if OpenMP did not give us NbTh threads
+int Place[MAX_TH];           // OpenMP place of each thread (thread affinity)
 
 double TimeStart, TimeLocal, TimeEnd;   // Measured by thread 0
 
@@ -82,6 +65,27 @@ static void Merge(const double *a, int na, const double *b, int nb, double *out)
   while (i < na && j < nb) out[k++] = (a[i] <= b[j]) ? a[i++] : b[j++];
   while (i < na) out[k++] = a[i++];
   while (j < nb) out[k++] = b[j++];
+}
+
+// 1 if v[0..n-1] is in increasing order, 0 otherwise. Independent check of the
+// result, which does not rely on the qsort of the library.
+static int IsSorted(const double *v, long n)
+{
+  for (long i = 1; i < n; i++)
+    if (v[i - 1] > v[i]) return 0;
+  return 1;
+}
+
+static const char *BindName(omp_proc_bind_t b)
+{
+  switch (b) {
+    case omp_proc_bind_false:  return "false";
+    case omp_proc_bind_true:   return "true";
+    case omp_proc_bind_master: return "master";
+    case omp_proc_bind_close:  return "close";
+    case omp_proc_bind_spread: return "spread";
+    default:                   return "unknown";
+  }
 }
 
 // Pivot of the sub-hypercube made of threads leader .. leader+cubeSize-1.
@@ -130,6 +134,7 @@ static void HyperQuicksort(void)
     if (me == 0) ThreadsOk = 0;
     return;
   }
+  Place[me] = omp_get_place_num();    // -1 if the thread is not bound
 
   #pragma omp barrier                 // All threads are ready: start the clock
   if (me == 0) TimeStart = omp_get_wtime();
@@ -252,7 +257,10 @@ int main(int argc, char *argv[])
 
   printf("Hyper-quicksort (shared tables): %d threads, %d values, pivot %d, seed %u\n",
          NbTh, n, PivotMode, seed);
-  printf("qsort (sequential): %f s\n", tQsort);
+  printf("qsort (sequential): %f s, sorted %s\n", tQsort,
+         IsSorted(Ref, n) ? "yes" : "NO");
+  printf("Thread binding: proc_bind(close) in the code, OMP_PROC_BIND=%s, "
+         "%d OpenMP places\n", BindName(omp_get_proc_bind()), omp_get_num_places());
 
   double best = -1.0;
   int allOk = 1;
@@ -271,8 +279,14 @@ int main(int argc, char *argv[])
     }
     if (verbose && run == 1) PrintLists("Initial lists:", Tab[0], &Meta[0]);
 
-    #pragma omp parallel num_threads(NbTh)
+    // proc_bind(close): each thread stays on one OpenMP place (a physical core
+    // with OMP_PLACES=cores), and consecutive threads get consecutive places.
+    // Without binding, the OS could move a thread to another core, or to the
+    // other processor, during the sort.
+    double tr0 = omp_get_wtime();
+    #pragma omp parallel num_threads(NbTh) proc_bind(close)
     HyperQuicksort();
+    double tRegion = omp_get_wtime() - tr0;   // Whole region, seen from outside
 
     if (!ThreadsOk) {
       fprintf(stderr, "Error: could not create %d threads\n", NbTh);
@@ -283,9 +297,14 @@ int main(int argc, char *argv[])
     double *res = Tab[Dim % 2];
     Meta_t *m   = &Meta[Dim % 2];
     if (verbose && run == 1) PrintLists("Final lists:", res, m);
+    if (run == 1) {
+      printf("Places of the threads:");
+      for (int th = 0; th < NbTh; th++) printf(" %d", Place[th]);
+      printf("\n");
+    }
 
     // 2.5 - Comparison with the list sorted by qsort
-    long total = 0;
+    long total = 0; 
     int maxSize = 0;
     for (int th = 0; th < NbTh; th++) {
       total += m->size[th];
@@ -294,7 +313,8 @@ int main(int argc, char *argv[])
     int nbErrors = 0;
     for (int i = 0; i < n; i++)
       if (res[i] != Ref[i]) nbErrors++;
-    int ok = (total == n && nbErrors == 0);
+    int sorted = IsSorted(res, n);
+    int ok = (total == n && sorted && nbErrors == 0);
     allOk = allOk && ok;
 
     double tHqs   = TimeEnd - TimeStart;
@@ -307,19 +327,20 @@ int main(int argc, char *argv[])
       for (int th = 0; th < NbTh; th++) printf(" %d", m->size[th]);
       printf("  (total %ld)\n", total);
     }
-    printf("Run %d: hyper-quicksort %f s (initial local sorts %f s), "
-           "imbalance %.3f, verification %s\n",
-           run, tHqs, tLocal, imbal, ok ? "OK" : "ERROR");
+    printf("Run %d: hyper-quicksort %f s (initial local sorts %f s, whole region "
+           "%f s), imbalance %.3f, sorted %s, identical to qsort %s\n",
+           run, tHqs, tLocal, tRegion, imbal, sorted ? "yes" : "NO",
+           (total == n && nbErrors == 0) ? "yes" : "NO");
     // Line read by the analysis script
-    printf("CSV;shared;%d;%d;%d;%d;%.6e;%.6e;%.6e;%.4f;%d;0\n",
-           PivotMode, n, NbTh, run, tQsort, tLocal, tHqs, imbal, ok);
+    printf("CSV;shared;%d;%d;%d;%d;%.6e;%.6e;%.6e;%.4f;%d;0;%.6e\n",
+           PivotMode, n, NbTh, run, tQsort, tLocal, tHqs, imbal, ok, tRegion);
   }
 
   // 2.5 - Speedup and efficiency against the sequential qsort (best run)
   double speedup = tQsort / best;
   printf("Best time: %f s, speedup vs qsort: %.2f, efficiency: %.1f %%\n",
          best, speedup, 100.0 * speedup / NbTh);
-  printf("Verification: %s\n", allOk ? "OK (identical to qsort)" : "ERROR");
+  printf("Verification: %s\n", allOk ? "OK (sorted and identical to qsort)" : "ERROR");
 
   free(Tab[0]);
   free(Tab[1]);

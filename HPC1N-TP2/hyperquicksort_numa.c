@@ -1,13 +1,3 @@
-/*********************************************************************************/
-/* HPC-1N TP2-3 - Hyper-quicksort on a hypercube of 2^d OpenMP threads           */
-/* 2nd approach (part 3): each thread allocates its own lists, to place them in  */
-/* the RAM of its NUMA node. Shared tables only hold pointers and metadata.      */
-/*                                                                               */
-/* Compile: gcc -O3 -Wall -fopenmp -o hqs_numa hyperquicksort_numa.c             */
-/* Run:     ./hqs_numa [-t nbThreads] [-n nbValues] [-p pivot] [-r nbRuns]       */
-/*                     [-s seed] [-v]                     (same as hqs)          */
-/*********************************************************************************/
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

@@ -1,0 +1,12 @@
+\begin{tabular}{lrrrrrr}
+\toprule
+ & \multicolumn{2}{c}{Déséquilibre, 16 threads} & \multicolumn{2}{c}{Déséquilibre, 32 threads} & \multicolumn{2}{c}{Temps (s), 16 threads} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+Taille & pivot 0 & pivot 1 & pivot 0 & pivot 1 & pivot 0 & pivot 1 \\
+\midrule
+$10^{5}$ & 1,056 & 1,025 & 1,094 & 1,039 & 0,00231 & 0,00225 \\
+$10^{6}$ & 1,025 & 1,010 & 1,031 & 1,012 & 0,0238 & 0,0237 \\
+$10^{7}$ & 1,003 & 1,002 & 1,009 & 1,003 & 0,288 & 0,288 \\
+$10^{8}$ & 1,001 & 1,000 & 1,002 & 1,001 & 3,42 & 3,42 \\
+\bottomrule
+\end{tabular}
