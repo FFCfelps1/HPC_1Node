@@ -64,11 +64,15 @@ if bad:
 
 best = {}                    # (version, pivot, n, threads) -> best run
 qsort_ref = defaultdict(lambda: float("inf"))
+qsort_max = defaultdict(float)
+worst = defaultdict(float)   # (version, pivot, n, threads) -> slowest run
 for r in rows:
     key = (r["version"], r["pivot"], r["n"], r["threads"])
     if key not in best or r["t_hqs"] < best[key]["t_hqs"]:
         best[key] = r
+    worst[key] = max(worst[key], r["t_hqs"])
     qsort_ref[r["n"]] = min(qsort_ref[r["n"]], r["t_qsort"])
+    qsort_max[r["n"]] = max(qsort_max[r["n"]], r["t_qsort"])
 
 versions = sorted({k[0] for k in best}, key=lambda v: 0 if v == "shared" else 1)
 pivots = sorted({k[1] for k in best})
@@ -119,23 +123,41 @@ for v in versions:
         t = header(["Taille", ""], "ll")
         for i, n in enumerate(sizes):
             r1 = get(v, p, n, 1)
-            s_q, s_1, eff = [], [], []
+            s_q, e_q, s_1, e_1 = [], [], [], []
             for th in threads:
                 r = get(v, p, n, th)
                 if r is None:
-                    s_q.append("--"); s_1.append("--"); eff.append("--")
+                    for col in (s_q, e_q, s_1, e_1):
+                        col.append("--")
                     continue
                 sq = qsort_ref[n] / r["t_hqs"]
                 s_q.append(fmt_ratio(sq))
-                s_1.append(fmt_ratio(r1["t_hqs"] / r["t_hqs"]) if r1 else "--")
-                eff.append("%.0f" % (100 * sq / th))
+                e_q.append("%.0f" % (100 * sq / th))
+                if r1:
+                    s1 = r1["t_hqs"] / r["t_hqs"]
+                    s_1.append(fmt_ratio(s1))
+                    e_1.append("%.0f" % (100 * s1 / th))
+                else:
+                    s_1.append("--"); e_1.append("--")
             if i > 0:
                 t += "\\midrule\n"
-            t += "\\multirow{3}{*}{%s} & $S_{\\text{qsort}}$ & " % size_label(n) + " & ".join(s_q) + " \\\\\n"
-            t += " & $e$ (\\%) & " + " & ".join(eff) + " \\\\\n"
+            t += "\\multirow{4}{*}{%s} & $S_{\\text{qsort}}$ & " % size_label(n) + " & ".join(s_q) + " \\\\\n"
+            t += " & $e_{\\text{qsort}}$ (\\%) & " + " & ".join(e_q) + " \\\\\n"
             t += " & $S_{1}$ & " + " & ".join(s_1) + " \\\\\n"
+            t += " & $e_{1}$ (\\%) & " + " & ".join(e_1) + " \\\\\n"
         t += "\\bottomrule\n\\end{tabular}\n"
         write("tab_acc_%s.tex" % suffix, t)
+
+        # Fluctuation of the runs: (slowest - fastest) / fastest (%)
+        t = header(["Taille", "qsort"], "lr")
+        for n in sizes:
+            cells = [size_label(n), "%.0f" % (100 * (qsort_max[n] - qsort_ref[n]) / qsort_ref[n])]
+            for th in threads:
+                r = get(v, p, n, th)
+                cells.append("%.0f" % (100 * (worst[(v, p, n, th)] - r["t_hqs"]) / r["t_hqs"]) if r else "--")
+            t += " & ".join(cells) + " \\\\\n"
+        t += "\\bottomrule\n\\end{tabular}\n"
+        write("tab_fluct_%s.tex" % suffix, t)
 
         # Share of the initial local sorts in the total time (%)
         t = header(["Taille"], "l")
@@ -150,7 +172,7 @@ for v in versions:
 
         # Data files for the plots
         for n in sizes:
-            lines = ["threads t_hqs t_local s_qsort s_un eff"]
+            lines = ["threads t_hqs t_max t_ideal t_local s_qsort s_un eff eff_un"]
             r1 = get(v, p, n, 1)
             for th in threads:
                 r = get(v, p, n, th)
@@ -158,7 +180,9 @@ for v in versions:
                     continue
                 sq = qsort_ref[n] / r["t_hqs"]
                 s1 = r1["t_hqs"] / r["t_hqs"] if r1 else float("nan")
-                lines.append("%d %.6e %.6e %.4f %.4f %.4f" % (th, r["t_hqs"], r["t_local"], sq, s1, sq / th))
+                t_ideal = r1["t_hqs"] / th if r1 else float("nan")   # T(1)/P
+                lines.append("%d %.6e %.6e %.6e %.6e %.4f %.4f %.4f %.4f" % (
+                    th, r["t_hqs"], worst[(v, p, n, th)], t_ideal, r["t_local"], sq, s1, sq / th, s1 / th))
             write("acc_%s_%s.dat" % (suffix, SIZE_NAME.get(n, str(n))), "\n".join(lines) + "\n")
 
 # Gain of the local lists: T(shared tables) / T(local lists), same pivot

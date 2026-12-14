@@ -14,7 +14,7 @@
 /*   -r : nb of runs of the parallel sort on the same data (default 1)           */
 /*   -s : seed of the random generator (default 42)                              */
 /*   -v : print the lists of each thread (use it with small lists only)          */
-/*********************************************************************************/
+/*********************************************************************************/ 
 
 #include <stdio.h>
 #include <stdlib.h>

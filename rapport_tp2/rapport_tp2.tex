@@ -205,13 +205,16 @@ Nous avons testé les deux programmes avec 1 à 64 threads, des tailles qui ne s
 
 Le programme est compilé avec \texttt{gcc -O3 -fopenmp} et lancé par \texttt{run\_campagne.sh} avec \texttt{OMP\_PLACES=cores} et \texttt{OMP\_PROC\_BIND=close}. Les threads 0 à 7 sont ainsi placés sur le premier processeur et les threads 8 à 15 sur le second. Avec 32 threads, chaque c\oe ur physique en reçoit deux.
 
-Le temps de l'hyper-quicksort est mesuré par le thread 0 avec \texttt{omp\_get\_wtime()}, entre une barrière placée juste après l'entrée dans la région parallèle et la fin de la dernière étape. Il comprend donc le tri initial et toutes les étapes, mais pas la création des threads, la recopie des données initiales ni la vérification. Le \texttt{qsort} de référence est chronométré dans le même programme, sur les mêmes données, et nous gardons le meilleur des \texttt{qsort} mesurés pour chaque taille. Chaque configuration de l'hyper-quicksort est lancée 3 fois et nous gardons aussi le meilleur temps.
+Le temps de l'hyper-quicksort est mesuré par le thread 0 avec \texttt{omp\_get\_wtime()}, entre une barrière placée juste après l'entrée dans la région parallèle et la fin de la dernière étape. Il comprend donc le tri initial et toutes les étapes, mais pas la création des threads, la recopie des données initiales ni la vérification. Le \texttt{qsort} de référence est chronométré dans le même programme, sur les mêmes données, et nous gardons le meilleur des \texttt{qsort} mesurés pour chaque taille. Chaque configuration de l'hyper-quicksort est lancée 3 fois. Les tableaux et les courbes donnent le meilleur temps, et le tableau~\ref{tab:fluct-p} donne l'écart entre l'exécution la plus lente et la plus rapide, pour ne pas cacher les fluctuations. Le n\oe ud est réservé en entier : personne d'autre n'y lance de calcul pendant les mesures, et le programme ne fait aucune entrée-sortie pendant la partie chronométrée.
 
-Nous utilisons trois grandeurs, sans unité :
+Le début de \texttt{resultats\_campagne.txt} garde les conditions de mesure : date, nom du n\oe ud, version du noyau Linux, processeurs et caches, mémoire, version de \texttt{gcc}, options de compilation, placement des threads et configuration de la campagne. \afaire{recopier ici la date, la version de \texttt{gcc}, la version du noyau et la taille de la mémoire}.
+
+L'énoncé demande deux références séquentielles. Pour chacune, nous calculons une accélération et une efficacité, sans unité :
 \[
-S_{\text{qsort}}(P) = \frac{T_{\text{qsort}}}{T(P)}, \qquad S_1(P) = \frac{T(1)}{T(P)}, \qquad e(P) = \frac{S_{\text{qsort}}(P)}{P}.
+S_{\text{qsort}}(P) = \frac{T_{\text{qsort}}}{T(P)}, \qquad e_{\text{qsort}}(P) = \frac{S_{\text{qsort}}(P)}{P}, \qquad
+S_1(P) = \frac{T(1)}{T(P)}, \qquad e_1(P) = \frac{S_1(P)}{P}.
 \]
-$S_{\text{qsort}}$ prend comme référence le \texttt{qsort} séquentiel de la bibliothèque C et $S_1$ notre code réduit à une région de 1 thread. Pour 32 threads, l'efficacité est calculée avec $P = 32$ même s'il n'y a que 16 c\oe urs physiques.
+$S_{\text{qsort}}$ prend comme référence le \texttt{qsort} séquentiel de la bibliothèque C, et $S_1$ notre code réduit à une région de 1 thread (\texttt{./hqs -t 1}). La norme C ne dit pas quel algorithme \texttt{qsort} doit utiliser, et selon la version de la glibc ce n'est pas forcément un quicksort pur. C'est toutefois le tri séquentiel standard de la bibliothèque C, et c'est lui que nous prenons comme \og quicksort de bibliothèque \fg. Les deux références ne répondent pas à la même question. $S_1$ est le point de vue du développeur : notre programme passe-t-il bien à l'échelle sur la machine ? $S_{\text{qsort}}$ est celui de l'utilisateur : combien de temps gagne-t-on par rapport au tri qu'il utiliserait sans paralléliser ? Les deux sont mesurées sur le même n\oe ud Kyle, avec le même compilateur et les mêmes options. Pour 32 threads, les efficacités sont calculées avec $P = 32$ même s'il n'y a que 16 c\oe urs physiques.
 
 \subsection{Résultats}
 
@@ -228,36 +231,93 @@ Le \texttt{qsort} séquentiel trie $10^8$ valeurs en \TqsortCentM\ s, $10^7$ val
 \label{tab:temps-p}
 \end{table}
 
+\ifdonnees
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[hqs, ymode=log, height=7.5cm, ylabel={Temps de tri $T(P)$ (s, échelle log)},
+  legend style={at={(0.98,0.98)}, anchor=north east}]
+\addplot[cA, mark=triangle*] table[x=threads, y=t_hqs] {donnees/acc_partagee_p0_CentK.dat};
+\addlegendentry{$10^5$}
+\addplot[cA, dashed, forget plot] table[x=threads, y=t_ideal] {donnees/acc_partagee_p0_CentK.dat};
+\addplot[cB, mark=square*] table[x=threads, y=t_hqs] {donnees/acc_partagee_p0_UnM.dat};
+\addlegendentry{$10^6$}
+\addplot[cB, dashed, forget plot] table[x=threads, y=t_ideal] {donnees/acc_partagee_p0_UnM.dat};
+\addplot[cC, mark=*] table[x=threads, y=t_hqs] {donnees/acc_partagee_p0_DixM.dat};
+\addlegendentry{$10^7$}
+\addplot[cC, dashed, forget plot] table[x=threads, y=t_ideal] {donnees/acc_partagee_p0_DixM.dat};
+\addplot[cD, mark=diamond*] table[x=threads, y=t_hqs] {donnees/acc_partagee_p0_CentM.dat};
+\addlegendentry{$10^8$}
+\addplot[cD, dashed, forget plot] table[x=threads, y=t_ideal] {donnees/acc_partagee_p0_CentM.dat};
+\end{axis}
+\end{tikzpicture}
+\caption{Temps de tri selon le nombre de threads en échelle log-log, première démarche, pivot 0. Traits pleins : mesures. Tirets : temps idéal $T(1)/P$, une droite de pente $-1$.}
+\label{fig:temps-p}
+\end{figure}
+\fi
+
+La figure~\ref{fig:temps-p} suit la représentation conseillée en cours : en échelle log-log, le temps idéal $T(1)/P$ est une droite de pente $-1$. Si les mesures suivent une loi $T(1)/P^a$, elles forment une droite de pente $-a$, et un écart à la droite idéale se voit tout de suite. Comme les 4 tailles sont sur la même figure, celle-ci sert aussi de graphe de passage à l'échelle : dans le cas idéal, on aurait 4 droites parallèles.
+
 \begin{table}[H]
 \centering
 \begin{adjustbox}{max width=\textwidth}
 \tabdonnees{tab_acc_partagee_p0.tex}
 \end{adjustbox}
-\caption{Accélérations $S_{\text{qsort}}$ et $S_1$ et efficacité $e$ (en \%), première démarche, pivot 0.}
+\caption{Accélérations et efficacités (en \%) par rapport au \texttt{qsort} de la bibliothèque ($S_{\text{qsort}}$, $e_{\text{qsort}}$) et par rapport à notre code sur 1 thread ($S_1$, $e_1$), première démarche, pivot 0.}
 \label{tab:acc-p}
 \end{table}
 
 \ifdonnees
 \begin{figure}[H]
 \centering
+\begin{subfigure}[t]{0.49\textwidth}
 \begin{tikzpicture}
 \begin{axis}[hqs, ymin=0, ylabel={Accélération $S_{\text{qsort}}$ (sans unité)}]
 \addplot[gray, dashed] coordinates {(1,1) (2,2) (4,4) (8,8) (16,16) (32,32)};
 \addlegendentry{idéale}
 \addplot[cA, mark=triangle*] table[x=threads, y=s_qsort] {donnees/acc_partagee_p0_CentK.dat};
-\addlegendentry{$10^5$ valeurs}
+\addlegendentry{$10^5$}
 \addplot[cB, mark=square*] table[x=threads, y=s_qsort] {donnees/acc_partagee_p0_UnM.dat};
-\addlegendentry{$10^6$ valeurs}
+\addlegendentry{$10^6$}
 \addplot[cC, mark=*] table[x=threads, y=s_qsort] {donnees/acc_partagee_p0_DixM.dat};
-\addlegendentry{$10^7$ valeurs}
+\addlegendentry{$10^7$}
 \addplot[cD, mark=diamond*] table[x=threads, y=s_qsort] {donnees/acc_partagee_p0_CentM.dat};
-\addlegendentry{$10^8$ valeurs}
+\addlegendentry{$10^8$}
 \end{axis}
 \end{tikzpicture}
-\caption{Accélération par rapport au \texttt{qsort} séquentiel selon le nombre de threads, première démarche, pivot 0.}
+\caption{Référence : \texttt{qsort} de la bibliothèque C.}
+\end{subfigure}
+\hfill
+\begin{subfigure}[t]{0.49\textwidth}
+\begin{tikzpicture}
+\begin{axis}[hqs, ymin=0, ylabel={Accélération $S_1$ (sans unité)}]
+\addplot[gray, dashed] coordinates {(1,1) (2,2) (4,4) (8,8) (16,16) (32,32)};
+\addlegendentry{idéale}
+\addplot[cA, mark=triangle*] table[x=threads, y=s_un] {donnees/acc_partagee_p0_CentK.dat};
+\addlegendentry{$10^5$}
+\addplot[cB, mark=square*] table[x=threads, y=s_un] {donnees/acc_partagee_p0_UnM.dat};
+\addlegendentry{$10^6$}
+\addplot[cC, mark=*] table[x=threads, y=s_un] {donnees/acc_partagee_p0_DixM.dat};
+\addlegendentry{$10^7$}
+\addplot[cD, mark=diamond*] table[x=threads, y=s_un] {donnees/acc_partagee_p0_CentM.dat};
+\addlegendentry{$10^8$}
+\end{axis}
+\end{tikzpicture}
+\caption{Référence : notre code sur 1 thread.}
+\end{subfigure}
+\caption{Accélération selon le nombre de threads pour les deux références séquentielles, première démarche, pivot 0.}
 \label{fig:acc-p}
 \end{figure}
 \fi
+
+\begin{table}[H]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\tabdonnees{tab_fluct_partagee_p0.tex}
+\end{adjustbox}
+\caption{Écart entre l'exécution la plus lente et la plus rapide, en \% du meilleur temps, première démarche, pivot 0 (3 exécutions par configuration, et 24 mesures du \texttt{qsort} par taille).}
+\label{tab:fluct-p}
+\end{table}
 
 Le tableau~\ref{tab:part-p} donne la part du tri initial dans le temps total. Le reste correspond aux $\log_2 P$ étapes de découpage, fusion et synchronisation.
 
@@ -272,9 +332,11 @@ Le tableau~\ref{tab:part-p} donne la part du tri initial dans le temps total. Le
 
 \subsection{Analyse}
 
-\paragraph{Les deux références séquentielles.} Comme prévu, $S_1$ et $S_{\text{qsort}}$ sont très proches : sur 1 thread notre code fait un seul \texttt{qsort} de toute la table. \afaire{vérifier que $T(1)/T_{\text{qsort}}$ reste proche de 1 pour toutes les tailles et donner l'écart}.
+\paragraph{Les deux références séquentielles.} Les deux graphiques de la figure~\ref{fig:acc-p} ont presque la même allure : sur 1 thread notre code fait un seul \texttt{qsort} de toute la table, donc $T(1) \approx T_{\text{qsort}}$ et $S_1 \approx S_{\text{qsort}}$. La référence $T(1)$ ne mesure pas le coût de l'algorithme parallèle lui-même (découpages, fusions, barrières), puisque avec un seul thread il n'y a aucune étape. Les deux références conduisent donc aux mêmes conclusions. \afaire{vérifier que $T(1)/T_{\text{qsort}}$ reste proche de 1 pour toutes les tailles et donner l'écart}.
 
-\paragraph{Jusqu'à 8 threads.} \afaire{commenter les valeurs de $S$ pour 2, 4 et 8 threads}. Une efficacité proche de 100\,\%, ou même un peu au-dessus, n'est pas surprenante : chaque thread trie $N/P$ valeurs et le tri coûte $\frac{N}{P}\log\frac{N}{P}$, qui est plus petit que $\frac{1}{P}N\log N$. Tant que les fusions restent peu coûteuses par rapport au tri, on peut dépasser $P$. Jusqu'à 8 threads, tous les threads sont sur le premier processeur, à côté de la mémoire où le thread principal a écrit les deux tables.
+\paragraph{Fluctuations.} \afaire{donner l'ordre de grandeur des écarts du tableau~\ref{tab:fluct-p}}. Pour $10^5$ valeurs, les temps sont de l'ordre de la milliseconde : un écart de quelques dizaines de microsecondes suffit à changer l'accélération de façon visible, et ces mesures sont les moins fiables. Pour $10^7$ et $10^8$ valeurs, les temps séquentiels dépassent la seconde ou la dizaine de secondes, et les mesures sont beaucoup plus stables.
+
+\paragraph{Jusqu'à 8 threads.} \afaire{commenter les valeurs de $S$ pour 2, 4 et 8 threads}. Une efficacité un peu au-dessus de 100\,\% serait une hyper-accélération, qu'il faut expliquer. Ici elle ne vient pas d'une erreur, puisque le résultat est comparé au \texttt{qsort} à chaque exécution. Elle vient de l'algorithme lui-même : chaque thread trie $N/P$ valeurs et le tri coûte $\frac{N}{P}\log\frac{N}{P}$, qui est plus petit que $\frac{1}{P}N\log N$. Les listes plus courtes tiennent aussi mieux dans les caches : pour $10^5$ valeurs et 8 threads, une liste fait 100\,Ko. Tant que les fusions restent peu coûteuses par rapport au tri, on peut donc dépasser $P$. Jusqu'à 8 threads, tous les threads sont sur le premier processeur, à côté de la mémoire où le thread principal a écrit les deux tables.
 
 \paragraph{16 threads.} \afaire{commenter le passage de 8 à 16 threads}. À partir de 16 threads, la moitié des threads est sur le second processeur. Ils trient puis fusionnent des données qui sont dans la mémoire du premier processeur : chaque accès traverse le lien entre les deux processeurs, et le contrôleur mémoire du premier processeur sert à lui seul les 16 c\oe urs. C'est ce que la seconde démarche cherche à corriger.
 
@@ -366,7 +428,7 @@ Jusqu'à 8 threads, tous les threads sont sur le premier processeur, dont la mé
 \begin{adjustbox}{max width=\textwidth}
 \tabdonnees{tab_acc_locale_p0.tex}
 \end{adjustbox}
-\caption{Accélérations $S_{\text{qsort}}$ et $S_1$ et efficacité $e$ (en \%), seconde démarche, pivot 0.}
+\caption{Accélérations et efficacités (en \%) par rapport au \texttt{qsort} de la bibliothèque ($S_{\text{qsort}}$, $e_{\text{qsort}}$) et par rapport à notre code sur 1 thread ($S_1$, $e_1$), seconde démarche, pivot 0.}
 \label{tab:acc-l}
 \end{table}
 

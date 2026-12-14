@@ -25,11 +25,17 @@ make clean > /dev/null
 make || exit 1
 
 {
-  echo "### Machine"
-  hostname
-  lscpu | grep -E "Model name|^CPU\(s\)|Thread|Socket|NUMA"
-  gcc --version | head -1
+  echo "### Measurement conditions"
+  echo "Date: $(date '+%Y-%m-%d %H:%M')"
+  echo "Host: $(hostname)"
+  echo "OS: $(uname -sr)"
+  lscpu | grep -E "Model name|^CPU\(s\)|Thread|Core|Socket|NUMA|L1d|L2|L3|MHz"
+  free -g | head -2
+  echo "Compiler: $(gcc --version | head -1)"
+  echo "Options: $(grep '^CFLAGS' Makefile)"
   echo "OMP_PLACES=$OMP_PLACES OMP_PROC_BIND=$OMP_PROC_BIND"
+  echo "Other users on the node:"; who | awk '{print $1}' | sort -u
+  echo "Sizes: $SIZES / threads: $THREADS / runs per configuration: $RUNS"
 } | tee $OUT
 
 echo
